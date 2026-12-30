@@ -125,7 +125,7 @@ def read_official_classes(client_txt: Path) -> dict[str, str]:
 
 
 def write_mappings(target: Path, official_by_obf: dict[str, str]) -> None:
-    tsrg = download(MCPCONFIG, CACHE / "joined-" + MC_VERSION + ".tsrg")
+    tsrg = download(MCPCONFIG, CACHE / f"joined-{MC_VERSION}.tsrg")
     fields = 0
     methods = 0
     classes = 0
