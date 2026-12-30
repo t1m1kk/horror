@@ -75,6 +75,20 @@ public final class Presence {
    if(!canTest()){print("[Presence] В одиночном мире включите /presence test on и выберите режим звука или чата.");return 0;}
    var p=Minecraft.m_91087_().f_91074_;
    if(op.equals("clear")){clearPreview();stopVoice();return 1;}
+   if(op.equals("fear")){
+    String own=p.m_36316_().getName();
+    String other=null;
+    for(var pl:mc.f_91073_.m_6907_()){
+     String name=pl.m_36316_().getName();
+     if(!name.equals(own)){other=name;break;}
+    }
+    var clock=java.time.LocalTime.now();
+    var fact=new Fear.Fact(own,other,Math.max(1,number("sessions",1)),number("deaths",0),Math.max(1,elapsed/60),
+     clock.getHour(),clock.getMinute(),(int)Math.ceil(p.m_21223_()),(int)Math.floor(p.m_20186_()),
+     mc.f_91073_.m_46462_(),other==null?1:2);
+    say(new Shared.Say(Fear.nick(fact,random),Fear.text(fact,random),-1));
+    return 1;
+   }
    if(op.equals("line")){
     int id=73+random.nextInt(75);
     if(volume(Minecraft.m_91087_())<=0){print("[Presence] Проверьте общую громкость и громкость враждебных существ.");return 0;}
@@ -134,7 +148,7 @@ public final class Presence {
   }
   static void commands(LiteralArgumentBuilder<CommandSourceStack> root){
    var debug=lit("debug");
-   for(String op:List.of("spawn","approach","copy","restore","clear","line"))
+   for(String op:List.of("spawn","approach","copy","restore","clear","line","fear"))
     debug.then(lit(op).executes(c->preview(op)));
    root.then(debug);
   }

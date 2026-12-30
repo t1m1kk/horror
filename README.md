@@ -53,7 +53,7 @@
 | `/presence memory on\|off\|clear` | запоминать фразы игрока и повторять их его голосом |
 | `/presence relay on\|off` | хозяину мира: распознавать речь напарника через свой ПК |
 | `/presence test on\|off` | тестовый режим (отвечает на каждую реплику) |
-| `/presence debug spawn\|approach\|copy\|restore\|clear\|line` | отладка: показать двойника |
+| `/presence debug spawn\|approach\|copy\|restore\|clear\|line\|fear` | отладка: двойник и пример сообщения в чат |
 
 ## Сборка
 
