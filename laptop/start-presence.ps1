@@ -51,6 +51,17 @@ function Find-Exe([string]$name) {
     return $null
 }
 
+function Find-ExeLike([string]$pattern) {
+    $dirs = @('D:\PresenceLaptop', 'D:\PresenceLaptop\whisper.cpp', (Join-Path $here '.')) |
+        Where-Object { Test-Path -LiteralPath $_ }
+    foreach ($dir in $dirs) {
+        $found = Get-ChildItem -LiteralPath $dir -Filter $pattern -Recurse -Depth 3 -File -ErrorAction SilentlyContinue |
+            Sort-Object FullName | Select-Object -First 1
+        if ($found) { return $found.FullName }
+    }
+    return $null
+}
+
 function Find-File([string]$pattern, [string[]]$preferred) {
     foreach ($path in $preferred) {
         if ($path -and (Test-Path -LiteralPath $path)) { return $path }
@@ -184,6 +195,7 @@ if (-not $llamaExe) {
 # --- Whisper -----------------------------------------------------------------
 
 $whisperExe = Find-Exe 'whisper-server.exe'
+if (-not $whisperExe) { $whisperExe = Find-ExeLike '*whisper*server*.exe' }
 $whisperModel = Find-File 'ggml-base.bin' @()
 
 $whisper = $null
