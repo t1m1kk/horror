@@ -421,9 +421,9 @@ public final class Shared {
    double angle=Math.toRadians(hunt.random.nextInt(360));
    double radius=5+hunt.random.nextDouble()*9;
    double x=player.m_20185_()-Math.sin(angle)*radius,z=player.m_20189_()+Math.cos(angle)*radius;
-   var pos=net.minecraft.core.BlockPos.m_274561_(x,player.m_20186()+.2,z);
+   var pos=net.minecraft.core.BlockPos.m_274561_(x,player.m_20186_()+.2,z);
    if(!level.m_8055_(pos).m_60795_() || !level.m_8055_(pos.m_7494_()).m_60795_())continue;
-   if(visible(player,player.m_146892_(),new Vec3(x,player.m_20186()+1.5,z)))continue;
+   if(visible(player,player.m_146892_(),new Vec3(x,player.m_20186_()+1.5,z)))continue;
    hunt.x=x;
    hunt.y=player.m_20186_();
    hunt.z=z;
