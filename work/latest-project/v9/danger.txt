@@ -1,0 +1,40 @@
+ int dangerDelay;
+ net.minecraft.world.entity.item.PrimedTnt explosive;
+ void threat(ServerPlayer player){
+  if(dangerDelay>0 || explosive!=null || hunt.random.nextInt(7)!=0)return;
+  var level=player.m_284548_();
+  if(!level.m_46469_().m_46207_(net.minecraft.world.level.GameRules.f_46132_))return;
+  double angle=Math.toRadians(player.m_146908_());
+  double x=player.m_20185_()+Math.sin(angle)*2.1,z=player.m_20189_()-Math.cos(angle)*2.1;
+  double y=player.m_20186_();
+  var pos=net.minecraft.core.BlockPos.m_274561_(x,y+.15,z);
+  if(!level.m_8055_(pos).m_60795_() || !level.m_8055_(pos.m_7494_()).m_60795_() || level.m_8055_(pos.m_7495_()).m_60795_())return;
+  var charge=new net.minecraft.world.entity.item.PrimedTnt(level,x,y,z,null);
+  charge.m_32085_(100);
+  if(level.m_7967_(charge)){
+   explosive=charge;
+   dangerDelay=20*60*25;
+   level.m_5594_(null,pos,net.minecraft.sounds.SoundEvents.f_12512_,net.minecraft.sounds.SoundSource.HOSTILE,1f,1f);
+  }
+ }
+ @SubscribeEvent public static void detonate(net.minecraftforge.event.level.ExplosionEvent.Detonate event){
+  var explosion=event.getExplosion();
+  if(!(explosion.m_253049_() instanceof net.minecraft.world.entity.item.PrimedTnt tnt))return;
+  for(Shared game:games.values()){
+   if(game.explosive!=tnt)continue;
+   var blocks=event.getAffectedBlocks();
+   var level=event.getLevel();
+   blocks.removeIf(pos->{
+    var state=level.m_8055_(pos);
+    return !state.m_60713_(net.minecraft.world.level.block.Blocks.f_50069_) && !state.m_60713_(net.minecraft.world.level.block.Blocks.f_50493_) && !state.m_60713_(net.minecraft.world.level.block.Blocks.f_50652_);
+   });
+   if(blocks.size()>3)blocks.subList(3,blocks.size()).clear();
+   event.getAffectedEntities().removeIf(e->!(e instanceof ServerPlayer p) || !game.playing(p));
+   game.explosive=null;
+   return;
+  }
+ }
+ void cancelCharge(){
+  if(explosive!=null){explosive.m_146870_();explosive=null;}
+ }
+

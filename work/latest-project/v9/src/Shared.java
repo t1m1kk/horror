@@ -1,0 +1,284 @@
+package ru.presence.bridge;
+
+import java.nio.file.*;
+import java.util.*;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.*;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.*;
+import net.minecraftforge.network.simple.SimpleChannel;
+
+@Mod.EventBusSubscriber(modid="presence_bridge")
+public final class Shared {
+ static final SimpleChannel channel=NetworkRegistry.newSimpleChannel(
+  new ResourceLocation("presence_bridge","scene"),()->"9",
+  Shared::compatible,Shared::compatible);
+ static boolean compatible(String version){
+  return NetworkRegistry.acceptMissingOr("9"::equals).test(version);
+ }
+ record Status(boolean playing,boolean host,boolean guest){}
+ record Echo(int line){}
+ record Spoken(int line){}
+ record Scene(int event,int seals,double x,double y,double z,float yaw,UUID mask){
+  static void encode(Scene message,FriendlyByteBuf buf){
+   buf.writeByte(message.event);
+   buf.writeByte(message.seals);
+   buf.writeDouble(message.x);
+   buf.writeDouble(message.y);
+   buf.writeDouble(message.z);
+   buf.writeFloat(message.yaw);
+   buf.writeBoolean(message.mask!=null);
+   if(message.mask!=null){buf.writeLong(message.mask.getMostSignificantBits());buf.writeLong(message.mask.getLeastSignificantBits());}
+  }
+  static Scene decode(FriendlyByteBuf buf){
+   return new Scene(buf.readUnsignedByte(),buf.readUnsignedByte(),buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readFloat(),buf.readBoolean()?new UUID(buf.readLong(),buf.readLong()):null);
+  }
+ }
+ static void register(){
+  Relay.register();
+  channel.messageBuilder(Echo.class,2,NetworkDirection.PLAY_TO_SERVER)
+   .encoder((msg,buf)->buf.writeByte(msg.line())).decoder(buf->new Echo(buf.readUnsignedByte()))
+   .consumerMainThread((msg,context)->{
+    ServerPlayer player=context.get().getSender();
+    if(player!=null){
+     Shared game=games.get(player.m_284548_().m_7654_());
+     if(game!=null)game.echo(player,msg.line());
+    }
+   }).add();
+  channel.messageBuilder(Spoken.class,3,NetworkDirection.PLAY_TO_CLIENT)
+   .encoder((msg,buf)->buf.writeByte(msg.line())).decoder(buf->new Spoken(buf.readUnsignedByte()))
+   .consumerMainThread((msg,context)->Presence.Client.echo(msg.line())).add();
+  channel.messageBuilder(Status.class,1,NetworkDirection.PLAY_TO_SERVER)
+   .encoder((msg,buf)->buf.writeBoolean(msg.playing()).writeBoolean(msg.host()).writeBoolean(msg.guest())).decoder(buf->new Status(buf.readBoolean(),buf.readBoolean(),buf.readBoolean()))
+   .consumerMainThread((msg,context)->{
+    ServerPlayer player=context.get().getSender();
+    if(player!=null){
+     Shared game=games.get(player.m_284548_().m_7654_());
+     if(game!=null)game.status.put(player,new Participation(game.ticks,msg.playing(),msg.host(),msg.guest()));
+    }
+   }).add();
+  channel.messageBuilder(Scene.class,0,NetworkDirection.PLAY_TO_CLIENT)
+   .encoder(Scene::encode).decoder(Scene::decode)
+   .consumerMainThread((msg,context)->Presence.Client.scene(msg)).add();
+ }
+ static final Map<MinecraftServer,Shared> games=new IdentityHashMap<>();
+ record Participation(int tick,boolean playing,boolean host,boolean guest){}
+ final Relay relay=new Relay(this);
+ final Map<ServerPlayer,Participation> status=new IdentityHashMap<>();
+ final Path file;
+ final Hunt hunt;
+ int dangerDelay;
+ net.minecraft.world.entity.item.PrimedTnt explosive;
+ void threat(ServerPlayer player){
+  if(dangerDelay>0 || explosive!=null || hunt.random.nextInt(7)!=0)return;
+  var level=player.m_284548_();
+  if(!level.m_46469_().m_46207_(net.minecraft.world.level.GameRules.f_46132_))return;
+  double angle=Math.toRadians(player.m_146908_());
+  double x=player.m_20185_()+Math.sin(angle)*2.1,z=player.m_20189_()-Math.cos(angle)*2.1;
+  double y=player.m_20186_();
+  var pos=net.minecraft.core.BlockPos.m_274561_(x,y+.15,z);
+  if(!level.m_8055_(pos).m_60795_() || !level.m_8055_(pos.m_7494_()).m_60795_() || level.m_8055_(pos.m_7495_()).m_60795_())return;
+  var charge=new net.minecraft.world.entity.item.PrimedTnt(level,x,y,z,null);
+  charge.m_32085_(100);
+  if(level.m_7967_(charge)){
+   explosive=charge;
+   dangerDelay=20*60*25;
+   level.m_5594_(null,pos,net.minecraft.sounds.SoundEvents.f_12512_,net.minecraft.sounds.SoundSource.HOSTILE,1f,1f);
+  }
+ }
+ @SubscribeEvent public static void detonate(net.minecraftforge.event.level.ExplosionEvent.Detonate event){
+  var explosion=event.getExplosion();
+  if(!(explosion.m_253049_() instanceof net.minecraft.world.entity.item.PrimedTnt tnt))return;
+  for(Shared game:games.values()){
+   if(game.explosive!=tnt)continue;
+   var blocks=event.getAffectedBlocks();
+   var level=event.getLevel();
+   blocks.removeIf(pos->{
+    var state=level.m_8055_(pos);
+    return !state.m_60713_(net.minecraft.world.level.block.Blocks.f_50069_) && !state.m_60713_(net.minecraft.world.level.block.Blocks.f_50493_) && !state.m_60713_(net.minecraft.world.level.block.Blocks.f_50652_);
+   });
+   if(blocks.size()>3)blocks.subList(3,blocks.size()).clear();
+   event.getAffectedEntities().removeIf(e->!(e instanceof ServerPlayer p) || !game.playing(p));
+   game.explosive=null;
+   return;
+  }
+ }
+ void cancelCharge(){
+  if(explosive!=null){explosive.m_146870_();explosive=null;}
+ }
+
+
+ ServerPlayer target;
+ UUID mask;
+ float yaw;
+ int ticks;
+ int lastEcho=-100;
+ void echo(ServerPlayer sender,int id){
+  if(!playing(sender) || hunt.seals>=3 || ticks-lastEcho<60 || !Dialogue.valid(id))return;
+  lastEcho=ticks;
+  for(ServerPlayer receiver:status.keySet()){
+   if(receiver==sender || !playing(receiver) || receiver.m_9236_()!=sender.m_9236_())continue;
+   double dx=receiver.m_20185_()-sender.m_20185_();
+   double dy=receiver.m_20186_()-sender.m_20186_();
+   double dz=receiver.m_20189_()-sender.m_20189_();
+   if(dx*dx+dy*dy+dz*dz<=256)channel.send(PacketDistributor.PLAYER.with(()->receiver),new Spoken(id));
+  }
+ }
+ boolean playing(ServerPlayer player){
+  Participation entry=status.get(player);
+  return entry!=null && entry.playing && ticks-entry.tick<=100 && eligible(player);
+ }
+ boolean connected(ServerPlayer player){
+  Participation entry=status.get(player);
+  return entry!=null && ticks-entry.tick<=100 && eligible(player);
+ }
+ Shared(MinecraftServer server){
+  Path folder=server.m_129843_(LevelResource.f_78182_).toAbsolutePath().normalize();
+  file=folder.resolve("presence-progress.properties");
+  Properties state=load(file);
+  if(!Files.exists(file)){
+   String id=UUID.nameUUIDFromBytes(folder.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+   state=load(Path.of("config","presence-bridge",id+".properties"));
+  }
+  dangerDelay=Math.max(0,number(state,"dangerDelay"));
+  hunt=new Hunt(new Random(),number(state,"seals"),number(state,"escapes"));
+ }
+ static Properties load(Path path){
+  Properties state=new Properties();
+  if(Files.isRegularFile(path))try(var input=Files.newInputStream(path)){state.load(input);}
+  catch(java.io.IOException|IllegalArgumentException ex){state.clear();}
+  return state;
+ }
+ static int number(Properties state,String name){
+  try{return Integer.parseInt(state.getProperty(name,"0"));}
+  catch(NumberFormatException ex){return 0;}
+ }
+ void save(){
+  Properties state=new Properties();
+  state.setProperty("dangerDelay",String.valueOf(dangerDelay));
+  state.setProperty("seals",String.valueOf(hunt.seals));
+  state.setProperty("escapes",String.valueOf(hunt.escapes));
+  try{
+   Path tmp=Files.createTempFile(file.getParent(),"presence",".tmp");
+   try(var output=Files.newOutputStream(tmp)){state.store(output,"The Presence");}
+   Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
+  }catch(java.io.IOException ex){System.err.println("[Presence] Cannot save world progress");}
+ }
+ @SubscribeEvent public static void stop(ServerStoppedEvent event){
+  Shared game=games.remove(event.getServer());
+  if(game!=null){game.cancelCharge();game.save();}
+ }
+ @SubscribeEvent public static void tick(TickEvent.ServerTickEvent event){
+  if(event.phase!=TickEvent.Phase.END)return;
+  var server=event.getServer();
+  var players=server.m_6846_().m_11314_();
+  if(players.isEmpty()){Shared game=games.get(server);if(game!=null)game.cancelCharge();return;}
+  games.computeIfAbsent(server,Shared::new).update(players);
+ }
+ static void send(ServerPlayer player,Scene message){
+  channel.send(PacketDistributor.PLAYER.with(()->player),message);
+ }
+ static boolean eligible(ServerPlayer p){
+  return p.m_6084_() && !p.m_5833_() && !p.m_5803_();
+ }
+ void update(List<ServerPlayer> players){
+  ticks++;
+  if(dangerDelay>0)dangerDelay--;
+  if(explosive!=null && (!playing(target) || explosive.m_213877_()))cancelCharge();
+  List<ServerPlayer> active=new ArrayList<>();
+  status.keySet().retainAll(players);
+  relay.expire();
+  for(ServerPlayer p:players){
+   Participation entry=status.get(p);
+   if(entry==null || ticks-entry.tick>100)continue;
+   if(ticks==entry.tick+1)send(p,new Scene(Hunt.WAIT,hunt.seals,0,0,0,0,null));
+   if(entry.playing && eligible(p))active.add(p);
+  }
+  if(hunt.age==0){
+   if(explosive!=null)return;
+   if(!active.isEmpty() && hunt.ready()){
+    target=active.get(hunt.random.nextInt(active.size()));
+    if(!appear(target))hunt.delay=200;
+    else {
+     mask=null;
+     if(hunt.random.nextInt(100)<(hunt.seals==0?35:65)){
+      List<ServerPlayer> candidates=new ArrayList<>(active);
+      candidates.remove(target);
+      mask=(candidates.isEmpty()?target:candidates.get(hunt.random.nextInt(candidates.size()))).m_20148_();
+     }
+     broadcast(active,Hunt.APPEAR);
+    }
+   }
+   return;
+  }
+  if(!active.contains(target)){
+   cancelCharge();
+   hunt.finish();
+   broadcast(active,Hunt.END);
+   return;
+  }
+  if(Math.abs(target.m_20186_()-hunt.y)>6){
+   cancelCharge();
+   hunt.finish();
+   broadcast(active,Hunt.END);
+   return;
+  }
+  Vec3 point=new Vec3(hunt.x,hunt.y+1.6,hunt.z);
+  boolean watching=false;
+  for(ServerPlayer p:active){
+   if(p.m_9236_()!=target.m_9236_())continue;
+   Vec3 eye=p.m_146892_();
+   Vec3 offset=point.m_82546_(eye);
+   if(Math.abs(p.m_20186_()-hunt.y)>5 || Math.hypot(p.m_20185_()-hunt.x,p.m_20189_()-hunt.z)>14)continue;
+   if(p.m_20154_().m_82526_(offset.m_82541_())>.975 && visible(p,eye,point)){
+    watching=true;
+    break;
+   }
+  }
+  if(mask!=null && (hunt.gaze>28 || hunt.age>180))mask=null;
+  int result=hunt.step(watching,target.m_20185_()-hunt.x,target.m_20189_()-hunt.z,mask!=null);
+  if(result==Hunt.WARN)threat(target);
+  if(result==Hunt.WON || result==Hunt.END)cancelCharge();
+  if(result==Hunt.BURST && explosive==null){
+   for(ServerPlayer p:active){
+    if(p.m_9236_()!=target.m_9236_())continue;
+    double distance=Math.hypot(p.m_20185_()-hunt.x,p.m_20189_()-hunt.z);
+    if(distance<4.5 && Math.abs(p.m_20186_()-hunt.y)<3 && visible(p,p.m_146892_(),point))
+     p.m_6469_(p.m_9236_().m_269111_().m_269425_(),(float)(12-2*distance));
+   }
+  }
+  if(result==Hunt.WON || result==Hunt.BURST || result==Hunt.END)save();
+  if(result!=Hunt.WAIT)broadcast(active,result);
+ }
+ static boolean visible(ServerPlayer player,Vec3 eye,Vec3 point){
+  return player.m_9236_().m_45547_(new ClipContext(eye,point,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player)).m_6662_()==HitResult.Type.MISS;
+ }
+ boolean appear(ServerPlayer p){
+  double y=p.m_20186_();
+  for(int i=0;i<12;i++){
+   double angle=Math.toRadians(p.m_146908_()+65+hunt.random.nextInt(230));
+   double radius=3+hunt.random.nextDouble()*4;
+   double x=p.m_20185_()-Math.sin(angle)*radius,z=p.m_20189_()+Math.cos(angle)*radius;
+   if(!visible(p,p.m_146892_(),new Vec3(x,y+1.6,z)))continue;
+   if(!p.m_9236_().m_8055_(net.minecraft.core.BlockPos.m_274561_(x,y+.2,z)).m_60795_())continue;
+   hunt.start(x,y,z);
+   return true;
+  }
+  return false;
+ }
+ void broadcast(List<ServerPlayer> active,int event){
+  yaw=(float)Math.toDegrees(Math.atan2(hunt.x-target.m_20185_(),target.m_20189_()-hunt.z));
+  Scene message=new Scene(event,hunt.seals,hunt.x,hunt.y,hunt.z,yaw,mask);
+  for(ServerPlayer p:active){
+   if(event==Hunt.WON || (p.m_9236_()==target.m_9236_() && Math.hypot(p.m_20185_()-hunt.x,p.m_20189_()-hunt.z)<24))send(p,message);
+  }
+ }
+}

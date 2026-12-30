@@ -1,0 +1,93 @@
+  static SimpleSoundInstance playing;
+  static void stopVoice(){
+   Speech.stop();
+   if(playing!=null)Minecraft.m_91087_().m_91106_().m_120399_(playing);
+   playing=null;
+  }
+  static void speak(int index,String v){
+   stopVoice();
+   if(microphone!=null)microphone.quietUntil=System.nanoTime()+8500000000L;
+   var event=SoundEvent.m_262824_(new ResourceLocation("presence_bridge",v+index));
+   playing=SimpleSoundInstance.m_119755_(event,1f,1f);
+   Minecraft.m_91087_().m_91106_().m_120367_(playing);
+  }
+  static boolean preview;
+  static boolean approach;
+  static boolean disguise;
+  static double px,py,pz;
+  static int previewAge;
+  static void clearPreview(){
+   preview=approach=disguise=false;
+   Figure.clear();
+  }
+  static boolean canTest(){
+   var mc=Minecraft.m_91087_();
+   return testing && active(mc) && mc.m_91092_()!=null && mc.f_91073_.m_6907_().size()==1 && !mc.m_91092_().m_7416_();
+  }
+  static int preview(String op){
+   if(!canTest()){print("[Presence] В одиночном мире включите /presence test on и выберите режим звука или чата.");return 0;}
+   var p=Minecraft.m_91087_().f_91074_;
+   if(op.equals("clear")){clearPreview();stopVoice();return 1;}
+   if(op.equals("line")){
+    int id=73+random.nextInt(75);
+    if(volume(Minecraft.m_91087_())<=0){print("[Presence] Проверьте общую громкость и громкость враждебных существ.");return 0;}
+    speak(id,voice());
+    return 1;
+   }
+   if(!preview || op.equals("spawn") || op.equals("approach")){
+    double angle=Math.toRadians(p.m_146908_());
+    double radius=op.equals("approach")?6:3;
+    px=p.m_20185_()-Math.sin(angle)*radius;
+    py=p.m_20186_();
+    pz=p.m_20189_()+Math.cos(angle)*radius;
+    preview=true;
+    approach=false;
+    if(op.equals("spawn"))disguise=false;
+   }
+   if(op.equals("approach"))approach=true;
+   if(op.equals("copy"))disguise=true;
+   if(op.equals("restore"))disguise=false;
+   previewAge=0;
+   updatePreview();
+   return 1;
+  }
+  static void updatePreview(){
+   var mc=Minecraft.m_91087_();
+   if(!canTest()||++previewAge>1200){clearPreview();return;}
+   var p=mc.f_91074_;
+   double dx=p.m_20185_()-px,dz=p.m_20189_()-pz;
+   double distance=Math.hypot(dx,dz);
+   if(distance>24 || Math.abs(p.m_20186_()-py)>5){clearPreview();return;}
+   if(approach && distance>1.8){
+    double speed=Math.min(.09,distance-1.8);
+    px+=dx/distance*speed;
+    pz+=dz/distance*speed;
+    py+=Math.max(-.1,Math.min(.1,p.m_20186_()-py));
+   }
+   if(previewAge%4==1){
+    float angle=(float)Math.toDegrees(Math.atan2(-dx,dz));
+    Figure.update(new Shared.Scene(Hunt.MOVE,0,px,py,pz,angle,disguise?p.m_20148_():null));
+   }
+   Figure.tick();
+  }
+  static int say(String text){
+   if(!canTest()){print("[Presence] Сначала включите /presence test on в одиночном мире.");return 0;}
+   text=text.strip();
+   if(text.isEmpty()||text.length()>100){print("[Presence] Введите фразу до 100 символов.");return 0;}
+   var mc=Minecraft.m_91087_();
+   if(volume(mc)<=0){print("[Presence] Включите общую громкость и звук враждебных существ.");return 0;}
+   stopVoice();
+   if(microphone!=null)microphone.quietUntil=System.nanoTime()+15000000000L;
+   Speech.say(text,voice().equals("b"),volume(mc),()->mc.execute(()->{
+    if(testing)print("[Presence] Не удалось озвучить текст. Проверьте русский голос Windows и устройство вывода.");
+   }));
+   return 1;
+  }
+  static void commands(LiteralArgumentBuilder<CommandSourceStack> root){
+   var debug=lit("debug");
+   for(String op:List.of("spawn","approach","copy","restore","clear","line"))
+    debug.then(lit(op).executes(c->preview(op)));
+   debug.then(lit("say").then(com.mojang.brigadier.builder.RequiredArgumentBuilder.<CommandSourceStack,String>argument("text",com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(c->say(com.mojang.brigadier.arguments.StringArgumentType.getString(c,"text")))));
+   root.then(debug);
+  }
+

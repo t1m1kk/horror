@@ -1,0 +1,7 @@
+# распакованный архив (бинарники; исходники ниже всё равно отслеживаются)
+/work/conversations/
+/work/latest-project/*.jar
+/work/latest-project/v9/*.wav
+/work/latest-project/v9/sounds/
+/work/latest-project/v9/classes/
+/work/latest-project/v9/test/
