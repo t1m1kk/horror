@@ -29,6 +29,9 @@ public final class Figure {
  private static float facing;
  private static int age,timeout;
  private static boolean moving;
+ private static byte posture,act;
+ private static int actAge;
+ private static float hop;
  private static final class DoublePlayer extends RemotePlayer {
   final AbstractClientPlayer original;
   DoublePlayer(Minecraft mc,AbstractClientPlayer original){
@@ -41,7 +44,7 @@ public final class Figure {
   @Override public String m_108564_(){return original.m_108564_();}
   @Override public boolean m_36170_(PlayerModelPart part){return original.m_36170_(part);}
  }
- static void clear(){timeout=0;age=0;mask=null;copied=null;}
+ static void clear(){timeout=0;age=0;mask=null;copied=null;posture=Hunt.NO_POSE;act=Hunt.NO_ACT;actAge=0;hop=0;}
  static void update(Shared.Scene scene){
   var mc=Minecraft.m_91087_();
   if(mc.f_91073_==null || mc.f_91074_==null)return;
@@ -55,12 +58,22 @@ public final class Figure {
   x=scene.x();y=scene.y();z=scene.z();
   facing=scene.yaw();
   moving=Math.hypot(x-prevX,z-prevZ)>.015;
+  posture=scene.pose();
+  if(scene.action()!=act){
+   act=scene.action();
+   actAge=act==Hunt.SWING?12:act==Hunt.THROW?16:0;
+  }
+  if(start)hop=0;
   timeout=12;
  }
  static void tick(){
   if(timeout<=0)return;
   if(--timeout==0){clear();return;}
   age++;
+  if(actAge>0)actAge--;
+  else if(act!=Hunt.NO_ACT)act=Hunt.NO_ACT;
+  float target=posture==Hunt.JUMP_POSE?.55f:0f;
+  hop+=(target-hop)*.3f;
   if(mask!=null){
    mask.f_267362_.m_267566_(moving?.36f:0,.35f);
    mask.f_19797_=age;
@@ -96,18 +109,27 @@ public final class Figure {
  }
  static void draw(PoseStack pose,MultiBufferSource buffers,int light,float t){
   if(root==null)root=create();
-  float stride=moving?(float)Math.sin(t*.38f):0;
+  boolean run=posture==Hunt.RUN_POSE;
+  float stride=moving?(float)Math.sin(t*(run?.62f:.38f)):0;
   float sway=(float)Math.sin(t*.09f);
+  float swing=0;
+  if(actAge>0 && (act==Hunt.SWING || act==Hunt.THROW)){
+   float progress=1f-actAge/(float)(act==Hunt.SWING?12:16);
+   swing=(float)Math.sin(progress*Math.PI)*(act==Hunt.SWING?1.6f:2.2f);
+  }
+  float lean=posture==Hunt.JUMP_POSE?.35f:run?.22f:0f;
   root.m_171324_("head").f_104205_=.09f+sway*.065f;
-  root.m_171324_("head").f_104203_=-.16f+.08f*sway;
-  root.m_171324_("left").f_104203_=-.16f+stride*.31f;
-  root.m_171324_("right").f_104203_=-.2f-stride*.31f;
-  root.m_171324_("leftHand").f_104203_=-.19f+stride*.3f;
-  root.m_171324_("rightHand").f_104203_=-.28f-stride*.3f;
-  root.m_171324_("leftLeg").f_104203_=-stride*.43f;
-  root.m_171324_("rightLeg").f_104203_=stride*.43f;
+  root.m_171324_("head").f_104203_=-.16f+.08f*sway+(posture==Hunt.STARE?.18f:0f)-lean*.25f;
+  root.m_171324_("collar").f_104203_=-lean*.3f;
+  root.m_171324_("coat").f_104203_=-lean*.45f;
+  root.m_171324_("left").f_104203_=-.16f+stride*.31f-lean*.9f;
+  root.m_171324_("right").f_104203_=-.2f-stride*.31f-lean*.9f-swing;
+  root.m_171324_("leftHand").f_104203_=-.19f+stride*.3f-lean*.7f;
+  root.m_171324_("rightHand").f_104203_=-.28f-stride*.3f-lean*.7f-swing*.8f;
+  root.m_171324_("leftLeg").f_104203_=-stride*.43f+(posture==Hunt.JUMP_POSE?.35f:0f);
+  root.m_171324_("rightLeg").f_104203_=stride*.43f+(posture==Hunt.JUMP_POSE?.45f:0f);
   root.m_171324_("tail").f_104203_=.16f+sway*.055f;
-  pose.m_252880_(0,2.5f,0);
+  pose.m_252880_(0,2.5f+hop,0);
   pose.m_252781_(new Quaternionf().rotateY((float)Math.toRadians(180-facing)));
   pose.m_85841_(-1,-1,1);
   root.m_104301_(pose,buffers.m_6299_(RenderType.m_110458_(TEXTURE)),light,OverlayTexture.f_118083_);
@@ -127,11 +149,15 @@ public final class Figure {
    pose.m_85837_(xx-camera.f_82479_,yy-camera.f_82480_,zz-camera.f_82481_);
    if(mask==null)draw(pose,buffers,light,age+event.getPartialTick());
    else{
-    mask.m_6034_(xx,yy,zz);
-    mask.f_19790_=xx;mask.f_19791_=yy;mask.f_19792_=zz;
+    mask.m_6034_(xx,yy+hop,zz);
+    mask.f_19790_=xx;mask.f_19791_=yy+hop;mask.f_19792_=zz;
     mask.m_146922_(facing);
     mask.f_19859_=facing;
     mask.f_20883_=mask.f_20884_=mask.f_20885_=mask.f_20886_=facing;
+    if(actAge>0){
+     float progress=1f-actAge/(float)(act==Hunt.SWING?12:16);
+     mask.f_267362_.m_267566_(Math.min(1f,progress*1.4f),.4f);
+    }
     mc.m_91290_().m_114384_(mask,0,0,0,facing,event.getPartialTick(),pose,buffers,light);
    }
   }finally{pose.m_85849_();}

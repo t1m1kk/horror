@@ -63,6 +63,8 @@ final class Dialogue {
   add("follow",138,139,140);
   add("near",136,141,147);
   add("gaze",141,142,128);
+  add("human",94,93,119,118);
+  add("throw",133,104,131);
  }
  static String intent(String raw){
   String s=raw.toLowerCase(Locale.ROOT).replace('ё','е').replaceAll("[^а-яa-z0-9]+"," ").strip();

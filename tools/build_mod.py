@@ -230,6 +230,13 @@ def read_version(override: str | None) -> str:
     return override or os.environ.get("PRESENCE_VERSION") or (MOD / "version.txt").read_text("utf8").strip()
 
 
+def check_dialogue() -> None:
+    sys.path.insert(0, str(ROOT / "tools"))
+    import check_dialogue as checker
+    if checker.main() != 0:
+        raise SystemExit("Проверка озвучки не пройдена")
+
+
 def pack(classes: Path, version: str, output: Path) -> None:
     mandatory = [MOD / "pack.mcmeta", MOD / "META-INF" / "mods.toml", MOD / "META-INF" / "MANIFEST.MF"]
     for path in mandatory:
@@ -302,6 +309,7 @@ def main() -> None:
     classes = Path(options.out) / "classes"
     compile_sources([stubs, *classpath], classes)
 
+    check_dialogue()
     version = read_version(options.version)
     log("version", version)
     pack(classes, version, Path(options.out) / f"Presence-Bridge-{version}.jar")

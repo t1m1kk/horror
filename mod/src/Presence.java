@@ -113,28 +113,14 @@ public final class Presence {
    }
    if(previewAge%4==1){
     float angle=(float)Math.toDegrees(Math.atan2(-dx,dz));
-    Figure.update(new Shared.Scene(Hunt.MOVE,0,px,py,pz,angle,disguise?p.m_20148_():null));
+    Figure.update(new Shared.Scene(Hunt.MOVE,0,px,py,pz,angle,disguise?p.m_20148_():null,Hunt.NO_POSE,Hunt.NO_ACT));
    }
    Figure.tick();
-  }
-  static int say(String text){
-   if(!canTest()){print("[Presence] Сначала включите /presence test on в одиночном мире.");return 0;}
-   text=text.strip();
-   if(text.isEmpty()||text.length()>100){print("[Presence] Введите фразу до 100 символов.");return 0;}
-   var mc=Minecraft.m_91087_();
-   if(volume(mc)<=0){print("[Presence] Включите общую громкость и звук враждебных существ.");return 0;}
-   stopVoice();
-   if(microphone!=null)microphone.quietUntil=System.nanoTime()+15000000000L;
-   Speech.say(text,voice().equals("b"),volume(mc),()->mc.execute(()->{
-    if(testing)print("[Presence] Не удалось озвучить текст. Проверьте русский голос Windows и устройство вывода.");
-   }));
-   return 1;
   }
   static void commands(LiteralArgumentBuilder<CommandSourceStack> root){
    var debug=lit("debug");
    for(String op:List.of("spawn","approach","copy","restore","clear","line"))
     debug.then(lit(op).executes(c->preview(op)));
-   debug.then(lit("say").then(com.mojang.brigadier.builder.RequiredArgumentBuilder.<CommandSourceStack,String>argument("text",com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(c->say(com.mojang.brigadier.arguments.StringArgumentType.getString(c,"text")))));
    root.then(debug);
   }
 
@@ -200,7 +186,12 @@ public final class Presence {
     show(switch(sharedSeals){case 1 -> 99;case 2 -> 128;default -> 130;});
     return;
    }
-   if(msg.event()==Hunt.END){encounter=0;Figure.clear();return;}
+   if(msg.event()==Hunt.END){
+    if(msg.action()==Hunt.VANISH)vanishFx(mc);
+    encounter=0;
+    Figure.clear();
+    return;
+   }
    if(mc.f_91074_.m_9236_()!=mc.f_91073_ || Math.abs(sy-mc.f_91074_.m_20186_())>16)return;
    if(msg.event()==Hunt.BURST){
     Figure.clear();
@@ -211,13 +202,21 @@ public final class Presence {
    }
    if(msg.event()==Hunt.APPEAR){
     if(msg.mask()==null)sound(mc,net.minecraft.sounds.SoundEvents.f_12627_,.55f,.52f);
-    if(remembering && !mode().equals("chat") && (msg.mask()==null || msg.mask().equals(mc.f_91074_.m_20148_())) && random.nextInt(3)!=0){
-     Memory.Clip clip=recall.take();
+    if(remembering && !mode().equals("chat") && random.nextInt(3)!=0){
+     Memory.Clip clip=clipFor(msg.mask());
      if(clip!=null){
       playback(clip);
       if(msg.mask()!=null && clip.pcm().length<=96000)Shared.channel.sendToServer(new Relay.Voice(Relay.compact(clip.pcm())));
      }
     }
+   }
+   if(msg.action()==Hunt.SWING){
+    sound(mc,net.minecraft.sounds.SoundEvents.f_12316_,.8f,.9f);
+    if(!mode().equals("chat") && random.nextBoolean())speakTopic("human");
+   }
+   if(msg.action()==Hunt.THROW){
+    sound(mc,net.minecraft.sounds.SoundEvents.f_12520_,.85f,.88f);
+    speakTopic("throw");
    }
    if(msg.event()==Hunt.WARN)sound(mc,net.minecraft.sounds.SoundEvents.f_12512_,.65f,.85f);
    Figure.update(msg);
@@ -270,7 +269,7 @@ public final class Presence {
    if(!mode().equals("chat")){
     stopVoice();
     if(microphone!=null)microphone.quietUntil=System.nanoTime()+clip.pcm().length*31250L+500000000L;
-    Speech.play(-1,clip.pcm(),false,.71f*volume(mc),()->mc.execute(()->{
+    Speech.play(clip.pcm(),.71f*volume(mc),()->mc.execute(()->{
      if(remembering && !mode().equals("silent"))print("§8… §7"+clip.text());
     }));
    }
@@ -281,9 +280,28 @@ public final class Presence {
    if(!active(mc) || testing || won() || encounter==0 || mode().equals("chat"))return;
    if(microphone!=null)microphone.quietUntil=System.nanoTime()+audio.length*125000L+500000000L;
    stopVoice();
-   Speech.play(-1,Relay.restore(audio),false,.7f*volume(mc),()->{});
+   Speech.play(Relay.restore(audio),.7f*volume(mc),()->{});
   }
 
+  static final java.util.Map<UUID,Memory.Clip> vault=new java.util.concurrent.ConcurrentHashMap<>();
+  static Memory.Clip clipFor(UUID mask){
+   if(mask==null)return recall.take();
+   var mc=Minecraft.m_91087_();
+   if(mc.f_91074_!=null && mask.equals(mc.f_91074_.m_20148_()))return recall.take();
+   return vault.get(mask);
+  }
+  static void speakTopic(String topic){
+   if(mode().equals("silent") || mode().equals("chat"))return;
+   List<Integer> ids=Dialogue.bank.get(topic);
+   if(ids==null || ids.isEmpty())return;
+   show(ids.get(random.nextInt(ids.size())));
+  }
+  static void vanishFx(Minecraft mc){
+   sound(mc,net.minecraft.sounds.SoundEvents.f_11850_,.55f,.7f);
+   for(int i=0;i<36;i++)
+    mc.f_91073_.m_7106_(net.minecraft.core.particles.ParticleTypes.f_123762_,
+     sx+(random.nextDouble()-.5)*1.3,sy+random.nextDouble()*2.3,sz+(random.nextDouble()-.5)*1.3,0,.02,0);
+  }
   static boolean hosting,guest;
   static long relaySession;
   static final AtomicBoolean relayBusy=new AtomicBoolean();
@@ -306,7 +324,12 @@ public final class Presence {
    long seq=relaySession;
    CompletableFuture.supplyAsync(()->Relay.recognize(Relay.restore(msg.sound()))).whenComplete((text,error)->mc.execute(()->{
     relayBusy.set(false);
-    if(seq==relaySession && hosting && active(mc) && shared)Shared.channel.sendToServer(new Relay.Answer(msg.token(),error==null?text:""));
+    if(seq!=relaySession || !hosting || !active(mc) || !shared)return;
+    if(error==null && !text.isBlank()){
+     vault.put(msg.guest(),new Memory.Clip(text,Relay.restore(msg.sound())));
+     while(vault.size()>6)vault.remove(vault.keySet().iterator().next());
+    }
+    Shared.channel.sendToServer(new Relay.Answer(msg.token(),error==null?text:""));
    }));
   }
   static void relayReply(Relay.Reply msg){
@@ -447,6 +470,7 @@ public final class Presence {
    relaySession++;
    remembering=false;
    recall.clear();
+   vault.clear();
    testing=false;
    clearPreview();
    resetConversation();

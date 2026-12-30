@@ -7,7 +7,7 @@ import net.minecraftforge.network.*;
 
 final class Relay {
  record Upload(long token,byte[] sound){}
- record Request(long token,byte[] sound){}
+ record Request(long token,java.util.UUID guest,byte[] sound){}
  record Answer(long token,String text){}
  record Reply(long token,String text){}
  record Voice(byte[] data){}
@@ -49,7 +49,18 @@ final class Relay {
     if(game!=null)game.relay.offer(user,msg);
    }).add();
   ch.messageBuilder(Request.class,5,NetworkDirection.PLAY_TO_CLIENT)
-   .encoder((m,b)->encode(b,m.token,m.sound)).decoder(b->new Request(b.readLong(),read(b)))
+   .encoder((m,b)->{
+    b.writeLong(m.token);
+    b.writeLong(m.guest.getMostSignificantBits());
+    b.writeLong(m.guest.getLeastSignificantBits());
+    encode(b,0,m.sound);
+   })
+   .decoder(b->{
+    long token=b.readLong();
+    java.util.UUID guest=new java.util.UUID(b.readLong(),b.readLong());
+    b.readLong();
+    return new Request(token,guest,read(b));
+   })
    .consumerMainThread((msg,c)->Presence.Client.relay(msg)).add();
   ch.messageBuilder(Answer.class,6,NetworkDirection.PLAY_TO_SERVER)
    .encoder((m,b)->{b.writeLong(m.token);b.m_130070_(m.text);}).decoder(b->new Answer(b.readLong(),b.m_130136_(240)))
@@ -67,7 +78,11 @@ final class Relay {
  }
  int lastCopy=-100;
  void mimic(ServerPlayer sender,byte[] sound){
-  if(game.hunt.age==0 || game.hunt.age>50 || game.ticks-lastCopy<100 || !game.playing(sender) || !sender.m_20148_().equals(game.mask))return;
+  if(game.hunt.age==0 || game.hunt.age>60 || game.ticks-lastCopy<100 || !game.playing(sender) || game.mask==null)return;
+  Shared.Participation entry=game.status.get(sender);
+  boolean owner=game.mask.equals(sender.m_20148_());
+  boolean host=entry!=null && entry.host();
+  if(!owner && !host)return;
   lastCopy=game.ticks;
   for(ServerPlayer receiver:game.status.keySet()){
    if(receiver==sender || !game.playing(receiver) || receiver.m_9236_()!=game.target.m_9236_())continue;
@@ -83,7 +98,7 @@ final class Relay {
    long id=game.hunt.random.nextLong();
    pending.put(guest,new Waiting(guest,host,msg.token,game.ticks));
    ids.put(id,guest);
-   Shared.channel.send(PacketDistributor.PLAYER.with(()->host),new Request(id,msg.sound));
+   Shared.channel.send(PacketDistributor.PLAYER.with(()->host),new Request(id,guest.m_20148_(),msg.sound));
    return;
   }
  }

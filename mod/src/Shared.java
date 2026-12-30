@@ -19,15 +19,15 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod.EventBusSubscriber(modid="presence_bridge")
 public final class Shared {
  static final SimpleChannel channel=NetworkRegistry.newSimpleChannel(
-  new ResourceLocation("presence_bridge","scene"),()->"9",
+  new ResourceLocation("presence_bridge","scene"),()->"10",
   Shared::compatible,Shared::compatible);
  static boolean compatible(String version){
-  return NetworkRegistry.acceptMissingOr("9"::equals).test(version);
+  return NetworkRegistry.acceptMissingOr("10"::equals).test(version);
  }
  record Status(boolean playing,boolean host,boolean guest){}
  record Echo(int line){}
  record Spoken(int line){}
- record Scene(int event,int seals,double x,double y,double z,float yaw,UUID mask){
+ record Scene(int event,int seals,double x,double y,double z,float yaw,UUID mask,byte pose,byte action){
   static void encode(Scene message,FriendlyByteBuf buf){
    buf.writeByte(message.event);
    buf.writeByte(message.seals);
@@ -35,11 +35,17 @@ public final class Shared {
    buf.writeDouble(message.y);
    buf.writeDouble(message.z);
    buf.writeFloat(message.yaw);
+   buf.writeByte(message.pose);
+   buf.writeByte(message.action);
    buf.writeBoolean(message.mask!=null);
    if(message.mask!=null){buf.writeLong(message.mask.getMostSignificantBits());buf.writeLong(message.mask.getLeastSignificantBits());}
   }
   static Scene decode(FriendlyByteBuf buf){
-   return new Scene(buf.readUnsignedByte(),buf.readUnsignedByte(),buf.readDouble(),buf.readDouble(),buf.readDouble(),buf.readFloat(),buf.readBoolean()?new UUID(buf.readLong(),buf.readLong()):null);
+   int event=buf.readUnsignedByte(),seals=buf.readUnsignedByte();
+   double x=buf.readDouble(),y=buf.readDouble(),z=buf.readDouble();
+   float yaw=buf.readFloat();
+   byte pose=(byte)buf.readUnsignedByte(),action=(byte)buf.readUnsignedByte();
+   return new Scene(event,seals,x,y,z,yaw,buf.readBoolean()?new UUID(buf.readLong(),buf.readLong()):null,pose,action);
   }
  }
  static void register(){
@@ -199,7 +205,7 @@ public final class Shared {
   for(ServerPlayer p:players){
    Participation entry=status.get(p);
    if(entry==null || ticks-entry.tick>100)continue;
-   if(ticks==entry.tick+1)send(p,new Scene(Hunt.WAIT,hunt.seals,0,0,0,0,null));
+   if(ticks==entry.tick+1)send(p,new Scene(Hunt.WAIT,hunt.seals,0,0,0,0,null,Hunt.NO_POSE,Hunt.NO_ACT));
    if(entry.playing && eligible(p))active.add(p);
   }
   if(hunt.age==0){
@@ -243,8 +249,19 @@ public final class Shared {
     break;
    }
   }
-  if(mask!=null && (hunt.gaze>28 || hunt.age>180))mask=null;
-  int result=hunt.step(watching,target.m_20185_()-hunt.x,target.m_20189_()-hunt.z,mask!=null);
+  if(mask!=null && (hunt.gaze>40 || hunt.age>240))mask=null;
+  double dx=target.m_20185_()-hunt.x,dz=target.m_20189_()-hunt.z;
+  int result;
+  if(mask==null){
+   result=hunt.step(watching,dx,dz);
+  }else{
+   if(hunt.wantsPoint)pickPoint(target);
+   result=hunt.stepHuman(watching,dx,dz);
+   if(hunt.act==Hunt.THROW && !hunt.thrown){
+    hunt.thrown=true;
+    throwItem(target);
+   }
+  }
   if(result==Hunt.WARN)threat(target);
   if(result==Hunt.WON || result==Hunt.END)cancelCharge();
   if(result==Hunt.BURST && explosive==null){
@@ -257,6 +274,44 @@ public final class Shared {
   }
   if(result==Hunt.WON || result==Hunt.BURST || result==Hunt.END)save();
   if(result!=Hunt.WAIT)broadcast(active,result);
+ }
+ boolean pickPoint(ServerPlayer player){
+  var level=player.m_284548_();
+  for(int i=0;i<10;i++){
+   double angle=Math.toRadians(hunt.random.nextInt(360));
+   double radius=4+hunt.random.nextDouble()*7;
+   double x=player.m_20185_()-Math.sin(angle)*radius,z=player.m_20189_()+Math.cos(angle)*radius;
+   var pos=net.minecraft.core.BlockPos.m_274561_(x,player.m_20186_()+.2,z);
+   if(!level.m_8055_(pos).m_60795_() || !level.m_8055_(pos.m_7494_()).m_60795_())continue;
+   hunt.wx=x;
+   hunt.wz=z;
+   return true;
+  }
+  hunt.wantsPoint=false;
+  return false;
+ }
+ void throwItem(ServerPlayer player){
+  var level=player.m_284548_();
+  var choices=new net.minecraft.world.item.Item[]{
+   net.minecraft.world.item.Items.f_42594_,
+   net.minecraft.world.item.Items.f_42500_,
+   net.minecraft.world.item.Items.f_42000_,
+   net.minecraft.world.item.Items.f_42406_,
+   net.minecraft.world.item.Items.f_42583_,
+   net.minecraft.world.item.Items.f_42413_,
+   net.minecraft.world.item.Items.f_42587_,
+   net.minecraft.world.item.Items.f_42749_,
+   net.minecraft.world.item.Items.f_42484_,
+   net.minecraft.world.item.Items.f_42412_};
+  var stack=new net.minecraft.world.item.ItemStack(choices[hunt.random.nextInt(choices.length)]);
+  double dx=player.m_20185_()-hunt.x,dz=player.m_20189_()-hunt.z;
+  double distance=Math.max(.001,Math.hypot(dx,dz));
+  var item=new net.minecraft.world.entity.item.ItemEntity(level,hunt.x,hunt.y+1.35,hunt.z,stack,
+   dx/distance*.32,.17,dz/distance*.32);
+  item.m_32010_(30);
+  if(!level.m_7967_(item))return;
+  level.m_5594_(null,net.minecraft.core.BlockPos.m_274561_(hunt.x,hunt.y+1,hunt.z),
+   net.minecraft.sounds.SoundEvents.f_12520_,net.minecraft.sounds.SoundSource.HOSTILE,.7f,.9f);
  }
  static boolean visible(ServerPlayer player,Vec3 eye,Vec3 point){
   return player.m_9236_().m_45547_(new ClipContext(eye,point,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player)).m_6662_()==HitResult.Type.MISS;
@@ -276,7 +331,7 @@ public final class Shared {
  }
  void broadcast(List<ServerPlayer> active,int event){
   yaw=(float)Math.toDegrees(Math.atan2(hunt.x-target.m_20185_(),target.m_20189_()-hunt.z));
-  Scene message=new Scene(event,hunt.seals,hunt.x,hunt.y,hunt.z,yaw,mask);
+  Scene message=new Scene(event,hunt.seals,hunt.x,hunt.y,hunt.z,yaw,mask,hunt.pose,hunt.act);
   for(ServerPlayer p:active){
    if(event==Hunt.WON || (p.m_9236_()==target.m_9236_() && Math.hypot(p.m_20185_()-hunt.x,p.m_20189_()-hunt.z)<24))send(p,message);
   }
