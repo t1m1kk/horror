@@ -20,6 +20,7 @@ $logDir = Join-Path $here 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 
 $LlmPort = 49381
+$LocalLlmPort = 49381
 $WhisperPort = 49382
 $BridgePort = 48731
 $ExpectedIp = '192.168.1.104'
@@ -164,22 +165,46 @@ if ($already) {
 
 # --- Qwen --------------------------------------------------------------------
 
+# Облачная модель включается только если рядом лежат llm.ini (enabled=1) и llm.key.
+$remote = $false
+$iniPath = Join-Path $here 'llm.ini'
+$keyPath = Join-Path $here 'llm.key'
+if (Test-Path -LiteralPath $iniPath) {
+    $enabled = (Get-Content -LiteralPath $iniPath | Where-Object { $_ -match '^\s*enabled\s*=' } | Select-Object -First 1)
+    $enabled = if ($enabled) { ($enabled -split '=', 2)[1].Trim() } else { '0' }
+    if ($enabled -eq '1') {
+        if ((Test-Path -LiteralPath $keyPath) -and ((Get-Content -LiteralPath $keyPath -Raw).Trim().Length -ge 10)) {
+            $remote = $true
+        } else {
+            Write-Warn2 'llm.ini просит облако, но ключа в llm.key нет — работаю на локальной модели.'
+        }
+    }
+}
+if ($remote) {
+    $LocalLlmPort = 49391
+    Write-Ok 'Облачная модель включена: локальная на 127.0.0.1:49391, прокси на 127.0.0.1:49381'
+}
+
 $llamaExe = Find-Exe 'llama-server.exe'
-$qwenModel = Find-File 'qwen2.5-1.5b-instruct-q4_k_m.gguf' @('D:\PresenceLaptop\qwen2.5-1.5b-instruct-q4_k_m.gguf')
+# Если рядом лежит 3B — она умнее 1.5B при той же скорости на этом ноутбуке.
+$qwenModel = Find-File 'qwen2.5-3b-instruct-q4_k_m.gguf' @()
+if (-not $qwenModel) {
+    $qwenModel = Find-File 'qwen2.5-1.5b-instruct-q4_k_m.gguf' @('D:\PresenceLaptop\qwen2.5-1.5b-instruct-q4_k_m.gguf')
+}
 
 $llama = $null
 if (-not $llamaExe) {
     Write-Warn2 'llama-server.exe не найден — пропускаю Qwen. Диалоги будут локальными, без модели.'
 } elseif (-not $qwenModel) {
     Write-Warn2 'Файл qwen2.5-1.5b-instruct-q4_k_m.gguf не найден — пропускаю Qwen.'
-} elseif (Test-Port $LlmPort) {
-    Write-Ok "Qwen уже слушает 127.0.0.1:$LlmPort"
+} elseif (Test-Port $LocalLlmPort) {
+    Write-Ok "Qwen уже слушает 127.0.0.1:$LocalLlmPort"
 } else {
     Write-Step "Запускаю Qwen: $llamaExe"
     $llamaArgs = @(
         '-m', "`"$qwenModel`"",
         '--host', '127.0.0.1',
-        '--port', "$LlmPort",
+        '--port', "$LocalLlmPort",
         '-c', '2048',
         '-ngl', '99'
     )
@@ -187,8 +212,26 @@ if (-not $llamaExe) {
     $llama = Start-Process -FilePath $llamaExe -ArgumentList $llamaArgs -PassThru -WindowStyle Hidden `
         -WorkingDirectory (Split-Path -Parent $llamaExe) `
         -RedirectStandardOutput $llamaLog -RedirectStandardError (Join-Path $logDir 'qwen.err.log')
-    if (-not (Wait-Port $LlmPort 120 'Qwen')) {
+    if (-not (Wait-Port $LocalLlmPort 120 'Qwen')) {
         Write-Warn2 "Qwen не поднялся. Смотри $llamaLog"
+    }
+}
+
+# --- прокси облачной модели ---------------------------------------------------
+
+$proxy = $null
+if ($remote) {
+    if (Test-Port $LlmPort) {
+        Write-Ok "Порт $LlmPort уже занят — считаю, что прокси запущен"
+    } else {
+        Write-Step 'Запускаю прокси облака и локальной модели'
+        $proxyLog = Join-Path $logDir 'llm.log'
+        $proxy = Start-Process -FilePath $python[0] -ArgumentList (@($python[1], 'llm-proxy.py', '--port', "$LlmPort", '--local-port', "$LocalLlmPort") | Where-Object { $_ }) `
+            -PassThru -WindowStyle Hidden -WorkingDirectory $here `
+            -RedirectStandardOutput $proxyLog -RedirectStandardError (Join-Path $logDir 'llm.err.log')
+        if (-not (Wait-Port $LlmPort 40 'Прокси')) {
+            Write-Warn2 "Прокси не поднялся. Смотри $proxyLog"
+        }
     }
 }
 
@@ -240,7 +283,7 @@ try {
     $exitCode = $LASTEXITCODE
 } finally {
     Pop-Location
-    foreach ($process in @($llama, $whisper)) {
+    foreach ($process in @($llama, $whisper, $proxy)) {
         if ($process -and -not $process.HasExited) {
             Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         }

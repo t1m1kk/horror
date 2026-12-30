@@ -5,7 +5,7 @@ $stopped = 0
 
 Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
     Where-Object {
-        ($_.CommandLine -and $_.CommandLine -match 'bridge\d*\.py') -or
+        ($_.CommandLine -and $_.CommandLine -match 'bridge\d*\.py|llm-proxy\.py') -or
         ($_.Name -in @('llama-server.exe', 'whisper-server.exe'))
     } |
     ForEach-Object {

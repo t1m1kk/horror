@@ -1,0 +1,30 @@
+# Облачная модель для связи. Скопируй файл в llm.ini и впиши свои значения.
+# Ключ (только ключ, без кавычек) положи в файл llm.key рядом.
+#
+# Без llm.ini работает только локальная Qwen — как раньше.
+# Если облако недоступно, вернёт 429 или кончится дневной лимит,
+# прокси сам переключится на локальную модель, игра не встанет.
+
+[remote]
+enabled=1
+
+# --- Groq: бесплатно ~1000 запросов в день, 30 в минуту, ответ за секунду ---
+# ключ: console.groq.com/keys
+endpoint=https://api.groq.com/openai/v1/chat/completions
+model=openai/gpt-oss-20b
+
+# --- Google Gemini (Flash-Lite): бесплатно ~500 запросов в день, 15 в минуту ---
+# ключ: aistudio.google.com/apikey
+#endpoint=https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
+#model=gemini-3.5-flash-lite
+
+# --- OpenRouter free: всего 50 запросов в день, для игры не хватает ---
+#endpoint=https://openrouter.ai/api/v1/chat/completions
+#model=google/gemma-4-26b-a4b-it:free
+
+# Доля запросов, уходящих в облако (0..1). Остальные — локально.
+share=0.5
+# Предел облачных запросов в сутки.
+daily_cap=800
+# Пауза после 429/401, минут.
+block_minutes=15
