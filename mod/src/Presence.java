@@ -163,6 +163,7 @@ public final class Presence {
    save(mem,world);
   }
   static int encounter, sharedSeals;
+  static byte lastAction;
   static double sx,sy,sz;
   static boolean shared;
   static boolean won(){return (shared?sharedSeals:number("seals",0))>=3;}
@@ -210,13 +211,17 @@ public final class Presence {
      }
     }
    }
-   if(msg.action()==Hunt.SWING){
-    sound(mc,net.minecraft.sounds.SoundEvents.f_12316_,.8f,.9f);
-    if(!mode().equals("chat") && random.nextBoolean())speakTopic("human");
-   }
-   if(msg.action()==Hunt.THROW){
-    sound(mc,net.minecraft.sounds.SoundEvents.f_12520_,.85f,.88f);
-    speakTopic("throw");
+   if(msg.event()==Hunt.APPEAR)lastAction=Hunt.NO_ACT;
+   if(msg.action()!=lastAction){
+    lastAction=msg.action();
+    if(msg.action()==Hunt.SWING){
+     sound(mc,net.minecraft.sounds.SoundEvents.f_12316_,.8f,.9f);
+     if(!mode().equals("chat") && random.nextBoolean())speakTopic("human");
+    }
+    if(msg.action()==Hunt.THROW){
+     sound(mc,net.minecraft.sounds.SoundEvents.f_12520_,.85f,.88f);
+     speakTopic("throw");
+    }
    }
    if(msg.event()==Hunt.WARN)sound(mc,net.minecraft.sounds.SoundEvents.f_12512_,.65f,.85f);
    Figure.update(msg);
