@@ -84,8 +84,16 @@ jobs:
         run: |
           version=$(cat mod/version.txt)
           tag="v$version"
+          upload() {
+            for attempt in 1 2 3; do
+              gh release upload "$tag" build/*.jar build/Presence-Laptop-Start.zip build/SHA256SUMS.txt --clobber && return 0
+              echo "upload attempt $attempt failed, retry"
+              sleep 10
+            done
+            return 1
+          }
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" build/*.jar build/Presence-Laptop-Start.zip build/SHA256SUMS.txt --clobber
+            upload
           else
             gh release create "$tag" build/*.jar build/Presence-Laptop-Start.zip build/SHA256SUMS.txt \
               --title "The Presence $version" \
