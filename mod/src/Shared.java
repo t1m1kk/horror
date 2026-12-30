@@ -225,6 +225,9 @@ public final class Shared {
  static void send(ServerPlayer player,Scene message){
   channel.send(PacketDistributor.PLAYER.with(()->player),message);
  }
+ static void send(ServerPlayer player,Say message){
+  channel.send(PacketDistributor.PLAYER.with(()->player),message);
+ }
  static boolean eligible(ServerPlayer p){
   return p.m_6084_() && !p.m_5833_() && !p.m_5803_();
  }
