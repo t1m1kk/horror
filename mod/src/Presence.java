@@ -76,6 +76,7 @@ public final class Presence {
    var p=Minecraft.m_91087_().f_91074_;
    if(op.equals("clear")){clearPreview();stopVoice();return 1;}
    if(op.equals("fear")){
+    Minecraft mc=Minecraft.m_91087_();
     String own=p.m_36316_().getName();
     String other=null;
     for(var pl:mc.f_91073_.m_6907_()){
