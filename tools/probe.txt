@@ -1,12 +1,9 @@
-# SRG-имена для новых фич (M = метод, F = поле, J = javap класса)
 M net.minecraft.world.entity.Entity setDeltaMovement
 M net.minecraft.world.entity.Entity setPos
 M net.minecraft.world.entity.Entity setYRot
 M net.minecraft.world.entity.Entity setXRot
 M net.minecraft.world.entity.Entity setNoGravity
-M net.minecraft.world.level.Level addFreshEntity
 M net.minecraft.world.entity.item.ItemEntity setPickUpDelay
-M net.minecraft.world.entity.LivingEntity swing
 M net.minecraft.world.entity.player.Player drop
 F net.minecraft.world.item.Items COBBLESTONE
 F net.minecraft.world.item.Items BONE
@@ -35,18 +32,13 @@ F net.minecraft.sounds.SoundEvents PLAYER_HURT
 F net.minecraft.sounds.SoundEvents GHAST_SCREAM
 J net.minecraft.world.item.Items
 J net.minecraft.sounds.SoundEvents
-# страх 0.12.x: гасить свет, слепота, погода, ники
-M net.minecraft.world.level.Level setBlock
-M net.minecraft.world.level.Level removeBlock
-M net.minecraft.world.level.Level isNight
-M net.minecraft.world.level.Level isDay
-M net.minecraft.world.entity.LivingEntity addEffect
 F net.minecraft.world.effect.MobEffects BLINDNESS
 F net.minecraft.world.effect.MobEffects DARKNESS
 F net.minecraft.world.effect.MobEffects NAUSEA
 F net.minecraft.world.level.block.Blocks TORCH
 F net.minecraft.world.level.block.Blocks WALL_TORCH
-M net.minecraft.network.chat.Component getString
 M net.minecraft.world.entity.player.Player getGameProfile
+M net.minecraft.world.level.Level setBlock
+M net.minecraft.world.entity.LivingEntity addEffect
 M net.minecraft.server.level.ServerLevel setWeatherParameters
-M net.minecraft.world.level.Level getBlockState
+M net.minecraft.network.chat.Component getString

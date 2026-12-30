@@ -114,9 +114,15 @@ def main() -> None:
         if kind == "F":
             print(f"{owner}#{name} -> {srg.get(f'{obf_owner}#{obf_name}', '?')}")
         else:
-            found = [value for key, value in srg.items()
-                     if key.startswith(f"{obf_owner}#{obf_name}(")]
-            print(f"{owner}#{name} -> {found or '?'}")
+            found = sorted(f"{value}{key[len(obf_owner)+len(obf_name)+1:]}"
+                           for key, value in srg.items()
+                           if key.startswith(f"{obf_owner}#{obf_name}("))
+            if len(found) == 1:
+                print(f"{owner}#{name} -> {found[0]}")
+            else:
+                print(f"{owner}#{name} ->")
+                for item in found:
+                    print(f"    {item}")
 
 
 if __name__ == "__main__":
