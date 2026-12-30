@@ -274,6 +274,8 @@ public final class Shared {
       mask=(candidates.isEmpty()?target:candidates.get(hunt.random.nextInt(candidates.size()))).m_20148_();
      }
      broadcast(active,Hunt.APPEAR);
+     extinguish(target);
+     if(hunt.random.nextInt(100)<60)curse(active);
     }
    }
    return;
@@ -329,6 +331,30 @@ public final class Shared {
   if(result==Hunt.WON || result==Hunt.BURST || result==Hunt.END)save();
   if(result!=Hunt.WAIT)broadcast(active,result);
  }
+ /** Гасит факелы рядом с местом, где он появился. */
+ void extinguish(ServerPlayer player){
+  var level=player.m_284548_();
+  int cx=(int)Math.floor(hunt.x),cy=(int)Math.floor(hunt.y)+1,cz=(int)Math.floor(hunt.z);
+  int count=0;
+  for(int dx=-8;dx<=8;dx++)for(int dy=-3;dy<=3;dy++)for(int dz=-8;dz<=8;dz++){
+   var pos=new net.minecraft.core.BlockPos(cx+dx,cy+dy,cz+dz);
+   var state=level.m_8055_(pos);
+   if(state.m_60713_(net.minecraft.world.level.block.Blocks.f_50081_)
+    || state.m_60713_(net.minecraft.world.level.block.Blocks.f_50082_)){
+    level.m_7471_(pos,false);
+    if(++count>=4)return;
+   }
+  }
+ }
+ /** Темнота в глазах у тех, кто рядом: редко — слепота, чаще — сумрак. */
+ void curse(List<ServerPlayer> players){
+  for(ServerPlayer p:players){
+   if(Math.hypot(p.m_20185_()-hunt.x,p.m_20189_()-hunt.z)>14)continue;
+   boolean blind=hunt.random.nextInt(100)<25;
+   var effect=blind?net.minecraft.world.effect.MobEffects.f_19610_:net.minecraft.world.effect.MobEffects.f_216964_;
+   p.m_7292_(new net.minecraft.world.effect.MobEffectInstance(effect,blind?60:160,0));
+  }
+ }
  /**
   * Страх в чате: сообщение приходит всем игрокам измерения и выглядит
   * как обычная строка чата от чужого (или своего) ника.
@@ -369,6 +395,7 @@ public final class Shared {
    for(int i=0;i<4 && (text==null || said.contains(text));i++)text=Fear.text(fact,hunt.random);
    if(text==null || said.contains(text))return;
   }
+  if(hunt.random.nextInt(100)<35)curse(same);
   said.addLast(text);
   while(said.size()>10)said.removeFirst();
   Say message=new Say(Fear.nick(fact,hunt.random),text,line);
