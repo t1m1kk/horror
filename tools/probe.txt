@@ -1,0 +1,9 @@
+# Проверка SRG-имён для новых фич
+J net.minecraft.world.entity.item.ItemEntity
+J net.minecraft.world.item.ItemStack
+J net.minecraft.world.item.Items
+J net.minecraft.sounds.SoundEvents
+F net.minecraft.world.entity.Entity setDeltaMovement
+F net.minecraft.world.item.ItemStack setPickUpDelay
+M net.minecraft.world.level.Level addFreshEntity
+F net.minecraft.world.entity.item.ItemEntity LIFETIME

@@ -36,6 +36,12 @@ jobs:
           set -o pipefail
           python tools/build_mod.py 2>&1 | tee .ci/build.log
 
+      - name: Probe SRG names
+        if: success()
+        run: |
+          set -o pipefail
+          python tools/find_srg.py tools/probe.txt 2>&1 | tee -a .ci/build.log | tail -c 40000
+
       - name: Checksums
         if: success()
         run: |
