@@ -1,0 +1,45 @@
+name: build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Cache Minecraft and Forge jars
+        uses: actions/cache@v4
+        with:
+          path: .cache/mod-build
+          key: mod-build-${{ runner.os }}-1.20.1-47.2.0-v1
+
+      - name: Build jar
+        run: python tools/build_mod.py
+
+      - name: Checksums
+        run: |
+          cd build
+          sha256sum *.jar > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: presence-bridge-${{ github.run_number }}
+          path: |
+            build/*.jar
+            build/SHA256SUMS.txt
+          if-no-files-found: error
