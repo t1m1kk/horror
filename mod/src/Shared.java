@@ -364,7 +364,8 @@ public final class Shared {
   ServerPlayer target=active.get(hunt.random.nextInt(active.size()));
   Watch stat=watch.get(target);
   if(stat==null)return;
-  fearDelay=160+hunt.random.nextInt(300);
+  fearDelay=260+hunt.random.nextInt(560);
+  if(stat.ticks<200 || hunt.random.nextInt(100)<30)return;
   List<ServerPlayer> same=new ArrayList<>();
   List<String> nicks=new ArrayList<>();
   for(ServerPlayer p:active){
