@@ -73,15 +73,16 @@ final class Hunt {
   return age%4==0?MOVE:WAIT;
  }
  /**
-  * Поведение двойника: он ходит, бегает, иногда прыгает, останавливается и смотрит,
-  * машет рукой, чтобы привлечь внимание, бросает предмет и исчезает.
-  * Точку для прогулки выбирает сервер и кладёт в wx/wz.
+  * Наблюдатель: не идёт следом за игроком и не копирует его движения.
+  * Пока на него смотрят — стоит неподвижно. Отвернулся — смещается в сторону,
+  * подходит ближе мелкими шагами и оказывается там, где его не ждут (blink
+  * делает сервер через APPEAR). Прыжков нет вообще.
   */
  int stepHuman(boolean watching,double dx,double dz){
   if(age==0)return WAIT;
   age++;
   double distance=Math.hypot(dx,dz);
-  if(distance>18 || age>320){
+  if(distance>20 || age>420){
    escapes=Math.min(100,escapes+1);
    finish();
    act=VANISH;
@@ -98,61 +99,64 @@ final class Hunt {
    }
   }
   gaze=watching?gaze+1:Math.max(0,gaze-2);
-  if(gaze>=60){
+  if(gaze>=55){
    finish();
    act=VANISH;
    return END;
   }
+  if(watching && act==NO_ACT){
+   pose=STARE;
+   poseAge++;
+   wantsPoint=false;
+   hop=0;
+   return age%4==0?MOVE:WAIT;
+  }
   if(act==NO_ACT && stateAge--<=0){
    pickState(distance);
-   stateAge=30+random.nextInt(50);
-   hop=0;
+   stateAge=70+random.nextInt(90);
   }
-  if(act==NO_ACT){
-   double speed=state==RUN?.105:.05;
-   if(wantsPoint){
-    double tx=wx-x,tz=wz-z;
-    double target=Math.hypot(tx,tz);
-    if(target<1.3){
-     wantsPoint=false;
-     stateAge=Math.min(stateAge,15+random.nextInt(25));
-    }
-    else if(target>0.001){
-     x+=tx/target*speed;
-     z+=tz/target*speed;
-    }
-   } else if((state==WALK || state==RUN) && distance>1.7 && distance<12){
-    x+=dx/distance*speed;
-    z+=dz/distance*speed;
-   }
-   if(hop>0)hop--;
-   else if(state==RUN && random.nextInt(11)==0)hop=9;
-   if(state==STARE && distance>3)wantsPoint=false;
-   if(distance<5 && !watching && random.nextInt(150)==0){
-    act=SWING;
-    actAge=12;
-    pose=NO_POSE;
-   } else if(age>140 && distance<10 && random.nextInt(170)==0){
-    act=THROW;
-    actAge=16;
-    pose=NO_POSE;
+  boolean moved=false;
+  if(act==NO_ACT && wantsPoint && distance>4.2){
+   double tx=wx-x,tz=wz-z;
+   double target=Math.hypot(tx,tz);
+   if(target<1.2){
+    wantsPoint=false;
+   }else{
+    double speed=Math.min(state==RUN?.115:.055,target);
+    x+=tx/target*speed;
+    z+=tz/target*speed;
+    moved=true;
    }
   }
-  if(act==NO_ACT){
-   pose=hop>0?JUMP_POSE:state==RUN?RUN_POSE:state==WALK||wantsPoint?WALK_POSE:NO_POSE;
+  if(act==NO_ACT && !moved && !wantsPoint && state!=STARE && distance>4.2 && distance<11){
+   double speed=.028;
+   x+=dx/distance*speed;
+   z+=dz/distance*speed;
+   moved=true;
   }
+  if(act==NO_ACT && distance<3.4 && random.nextInt(140)==0){
+   act=SWING;
+   actAge=12;
+   pose=NO_POSE;
+  } else if(act==NO_ACT && age>160 && distance<10 && random.nextInt(220)==0){
+   act=THROW;
+   actAge=16;
+   pose=NO_POSE;
+  }
+  if(act==NO_ACT)pose=moved?(state==RUN?RUN_POSE:WALK_POSE):NO_POSE;
+  hop=0;
   poseAge++;
   return age%4==0?MOVE:WAIT;
  }
  private void pickState(double distance){
   int roll=random.nextInt(100);
-  if(distance>8 || roll<34){
+  if(distance>9 || roll<40){
    state=WALK;
    wantsPoint=true;
-  } else if(roll<54){
+  } else if(roll<58){
    state=RUN;
    wantsPoint=true;
-  } else if(roll<84){
+  } else if(roll<88){
    state=STAND;
    wantsPoint=false;
   } else {

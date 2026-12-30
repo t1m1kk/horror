@@ -359,6 +359,9 @@ public final class Presence {
   static final Map<String,Integer> habits=new HashMap<>();
   static String action="", previousTopic="", habit="";
   static int elapsed, quiet, window, nextScene, stationary, wounded, mining, last=-1, older=-1, turns;
+  static int reaction, idle;
+  static String trigger="", previousAction="";
+  static double lastY;
   static double x,z;
   static float health;
   static boolean testing, moving;
@@ -506,6 +509,11 @@ public final class Presence {
    nextScene=100+random.nextInt(150);
    moving=false;
    action="";
+   lastY=mc.f_91074_.m_20186_();
+   previousAction="";
+   trigger="";
+   reaction=0;
+   idle=0;
    x=mc.f_91074_.m_20185_();
    z=mc.f_91074_.m_20189_();
    health=mc.f_91074_.m_21223_();
@@ -524,15 +532,20 @@ public final class Presence {
    var p=mc.f_91074_;
    double dx=p.m_20185_()-x,dz=p.m_20189_()-z;
    x=p.m_20185_();z=p.m_20189_();
+   double dy=p.m_20186_()-lastY;
+   lastY=p.m_20186_();
    boolean walked=dx*dx+dz*dz>.12;
-   if(walked){moving=true;stationary=0;}
-   else stationary++;
+   if(walked){moving=true;stationary=0;idle=0;}
+   else if(++stationary>10)idle++;
    if(p.m_21223_()<health)wounded=12;
    health=p.m_21223_();
+   boolean leap=dy>.3;
    if(wounded>0 && health<20)action="hurt";
    else if(mining>0)action="mine";
+   else if(leap)action="jump";
    else if(p.m_20142_() && walked)action="run";
    else if(p.m_6144_())action="sneak";
+   else if(idle>90)action="idle";
    else if(moving && stationary>=3 && stationary<12)action="stop";
    else if(p.m_20186_()<30)action="deep";
    else if(mc.f_91073_.m_46462_())action="night";
@@ -546,7 +559,25 @@ public final class Presence {
      habit=action;
      mem.setProperty("habit",habit);
     }
+    // он реагирует на то, что игрок только что сделал — с задержкой в пару секунд
+    if(!action.equals(previousAction) && reaction==0 && !testing && !won()){
+     int chance=switch(action){
+      case "hurt" -> 70;
+      case "mine" -> 30;
+      case "jump" -> 18;
+      case "deep" -> 55;
+      case "night" -> 40;
+      case "idle" -> 35;
+      case "run" -> 22;
+      default -> 12;
+     };
+     if(random.nextInt(100)<chance && window==0 && mute==0){
+      trigger=action;
+      reaction=15+random.nextInt(45);
+     }
+    }
    }
+   previousAction=action;
   }
   @SubscribeEvent public static void tick(TickEvent.ClientTickEvent e){
    if(e.phase!=TickEvent.Phase.END)return;
@@ -576,8 +607,18 @@ public final class Presence {
     if(window>0 && --window==0){turns=0;history.clear();previousTopic="";}
     if(!testing){
      if(mute>0)mute--;
+     if(reaction>0 && --reaction==0 && !trigger.isEmpty()){
+      String topic=switch(trigger){
+       case "jump" -> "run";
+       case "idle" -> "quiet";
+       default -> trigger;
+      };
+      if(window==0 && mute==0 && pending.isEmpty() && !busy.get() && mc.f_91080_==null)
+       pending.add(new Turn("",topic,trigger,true));
+      trigger="";
+     }
      if(--nextScene<=0){
-      nextScene=100+random.nextInt(220);
+      nextScene=80+random.nextInt(180);
       if(window==0 && mute==0 && pending.isEmpty() && !busy.get() && mc.f_91080_==null){
        String scene=action;
        if(scene.isEmpty() && number("sessions",0)>1 && elapsed<400)scene="return";

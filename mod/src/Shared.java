@@ -250,6 +250,7 @@ public final class Shared {
    }
   }
   if(mask!=null && (hunt.gaze>40 || hunt.age>240))mask=null;
+  if(mask==null && !watching && hunt.act==Hunt.NO_ACT && hunt.age>60 && hunt.random.nextInt(80)==0)blink(target,active);
   double dx=target.m_20185_()-hunt.x,dz=target.m_20189_()-hunt.z;
   int result;
   if(mask==null){
@@ -277,9 +278,9 @@ public final class Shared {
  }
  boolean pickPoint(ServerPlayer player){
   var level=player.m_284548_();
-  for(int i=0;i<10;i++){
-   double angle=Math.toRadians(hunt.random.nextInt(360));
-   double radius=4+hunt.random.nextDouble()*7;
+  for(int i=0;i<12;i++){
+   double angle=Math.toRadians(player.m_146908_()+70+hunt.random.nextInt(220));
+   double radius=6+hunt.random.nextDouble()*7;
    double x=player.m_20185_()-Math.sin(angle)*radius,z=player.m_20189_()+Math.cos(angle)*radius;
    var pos=net.minecraft.core.BlockPos.m_274561_(x,player.m_20186_()+.2,z);
    if(!level.m_8055_(pos).m_60795_() || !level.m_8055_(pos.m_7494_()).m_60795_())continue;
@@ -289,6 +290,17 @@ public final class Shared {
   }
   hunt.wantsPoint=false;
   return false;
+ }
+ /** Мгновенно переносит фигуру в новую точку, пока на неё не смотрят. */
+ boolean blink(ServerPlayer player,List<ServerPlayer> active){
+  if(!pickPoint(player))return false;
+  hunt.x=hunt.wx;
+  hunt.y=player.m_20186_();
+  hunt.z=hunt.wz;
+  hunt.wantsPoint=false;
+  hunt.pose=Hunt.NO_POSE;
+  broadcast(active,Hunt.APPEAR);
+  return true;
  }
  void throwItem(ServerPlayer player){
   var level=player.m_284548_();
