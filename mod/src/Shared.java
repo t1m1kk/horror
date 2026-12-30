@@ -19,10 +19,10 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod.EventBusSubscriber(modid="presence_bridge")
 public final class Shared {
  static final SimpleChannel channel=NetworkRegistry.newSimpleChannel(
-  new ResourceLocation("presence_bridge","scene"),()->"11",
+  new ResourceLocation("presence_bridge","scene"),()->"12",
   Shared::compatible,Shared::compatible);
  static boolean compatible(String version){
-  return NetworkRegistry.acceptMissingOr("11"::equals).test(version);
+  return NetworkRegistry.acceptMissingOr("12"::equals).test(version);
  }
  record Status(boolean playing,boolean host,boolean guest){}
  record Echo(int line){}
@@ -48,6 +48,11 @@ public final class Shared {
    String nick=str(buf),text=str(buf);
    return new Say(nick,text,buf.readShort());
   }
+ }
+ /** Текст, который придумала модель на ПК игрока: приходит на сервер и уходит всем. */
+ record Craft(String text){
+  static void encode(Craft message,FriendlyByteBuf buf){Say.str(buf,message.text);}
+  static Craft decode(FriendlyByteBuf buf){return new Craft(Say.str(buf));}
  }
  record Scene(int event,int seals,double x,double y,double z,float yaw,UUID mask,byte pose,byte action){
   static void encode(Scene message,FriendlyByteBuf buf){
@@ -96,9 +101,18 @@ public final class Shared {
   channel.messageBuilder(Scene.class,0,NetworkDirection.PLAY_TO_CLIENT)
    .encoder(Scene::encode).decoder(Scene::decode)
    .consumerMainThread((msg,context)->Presence.Client.scene(msg)).add();
-  channel.messageBuilder(Say.class,4,NetworkDirection.PLAY_TO_CLIENT)
+  channel.messageBuilder(Say.class,10,NetworkDirection.PLAY_TO_CLIENT)
    .encoder(Say::encode).decoder(Say::decode)
    .consumerMainThread((msg,context)->Presence.Client.say(msg)).add();
+  channel.messageBuilder(Craft.class,11,NetworkDirection.PLAY_TO_SERVER)
+   .encoder(Craft::encode).decoder(Craft::decode)
+   .consumerMainThread((msg,context)->{
+    ServerPlayer player=context.get().getSender();
+    if(player!=null){
+     Shared game=games.get(player.m_284548_().m_7654_());
+     if(game!=null)game.craft(player,msg.text());
+    }
+   }).add();
  }
  static final Map<MinecraftServer,Shared> games=new IdentityHashMap<>();
  record Participation(int tick,boolean playing,boolean host,boolean guest){}
@@ -155,6 +169,9 @@ public final class Shared {
  final Map<ServerPlayer,Watch> watch=new IdentityHashMap<>();
  final Deque<String> said=new ArrayDeque<>();
  int fearDelay=200;
+ int craftUsed=-1000;
+ int peekTimer=120,peekPhase;
+ double homeX,homeZ;
  static final class Watch{
   int visits,deaths,ticks,still;
   boolean dead;
@@ -306,6 +323,25 @@ public final class Shared {
   }
   if(mask!=null && (hunt.gaze>40 || hunt.age>240))mask=null;
   if(mask==null && !watching && hunt.act==Hunt.NO_ACT && hunt.age>60 && hunt.random.nextInt(80)==0)blink(target,active);
+  if(hunt.act==Hunt.NO_ACT){
+   if(peekPhase==0 && --peekTimer<=0){
+    homeX=hunt.x;
+    homeZ=hunt.z;
+    double px=target.m_20185_()-hunt.x,pz=target.m_20189_()-hunt.z;
+    double pd=Math.hypot(px,pz);
+    if(pd>2.4){
+     hunt.x+=px/pd*1.15;
+     hunt.z+=pz/pd*1.15;
+    }
+    peekPhase=1;
+    peekTimer=22;
+   } else if(peekPhase==1 && --peekTimer<=0){
+    hunt.x=homeX;
+    hunt.z=homeZ;
+    peekPhase=0;
+    peekTimer=90+hunt.random.nextInt(140);
+   }
+  }
   double dx=target.m_20185_()-hunt.x,dz=target.m_20189_()-hunt.z;
   int result;
   if(mask==null){
@@ -354,6 +390,46 @@ public final class Shared {
    var effect=blind?net.minecraft.world.effect.MobEffects.f_19610_:net.minecraft.world.effect.MobEffects.f_216964_;
    p.m_7292_(new net.minecraft.world.effect.MobEffectInstance(effect,blind?60:160,0));
   }
+ }
+ /** Текст от модели, придуманный на ПК игрока: проверяем и отдаём всем в измерении. */
+ void craft(ServerPlayer sender,String raw){
+  if(ticks-craftUsed<40)return;
+  if(raw==null)return;
+  String text=raw.replaceAll("[\\p{Cntrl}§]"," ").replaceAll("\\s+"," ").strip();
+  if(text.length()<3 || text.length()>140)return;
+  if(!playing(sender))return;
+  craftUsed=ticks;
+  List<ServerPlayer> same=new ArrayList<>();
+  List<String> nicks=new ArrayList<>();
+  for(ServerPlayer p:status.keySet()){
+   if(p.m_9236_()!=sender.m_9236_() || !playing(p))continue;
+   same.add(p);
+   nicks.add(p.m_36316_().getName());
+  }
+  if(same.isEmpty())return;
+  String own=sender.m_36316_().getName();
+  String other=null;
+  for(String n:nicks)if(!n.equals(own)){other=n;break;}
+  String nick=other!=null && hunt.random.nextInt(100)<40?other:own;
+  Say message=new Say(nick,text,-1);
+  for(ServerPlayer p:same)send(p,message);
+ }
+ /** Точка за укрытием: оттуда игрок её не видит — угол дома, ствол дерева, склон. */
+ boolean hiddenSpot(ServerPlayer player){
+  var level=player.m_284548_();
+  for(int i=0;i<16;i++){
+   double angle=Math.toRadians(hunt.random.nextInt(360));
+   double radius=5+hunt.random.nextDouble()*9;
+   double x=player.m_20185_()-Math.sin(angle)*radius,z=player.m_20189_()+Math.cos(angle)*radius;
+   var pos=net.minecraft.core.BlockPos.m_274561_(x,player.m_20186()+.2,z);
+   if(!level.m_8055_(pos).m_60795_() || !level.m_8055_(pos.m_7494_()).m_60795_())continue;
+   if(visible(player,player.m_146892_(),new Vec3(x,player.m_20186()+1.5,z)))continue;
+   hunt.x=x;
+   hunt.y=player.m_20186_();
+   hunt.z=z;
+   return true;
+  }
+  return false;
  }
  /**
   * Страх в чате: сообщение приходит всем игрокам измерения и выглядит
@@ -419,6 +495,12 @@ public final class Shared {
  }
  /** Мгновенно переносит фигуру в новую точку, пока на неё не смотрят. */
  boolean blink(ServerPlayer player,List<ServerPlayer> active){
+  if(hunt.random.nextInt(100)<70 && hiddenSpot(player)){
+   hunt.wantsPoint=false;
+   hunt.pose=Hunt.NO_POSE;
+   broadcast(active,Hunt.APPEAR);
+   return true;
+  }
   if(!pickPoint(player))return false;
   hunt.x=hunt.wx;
   hunt.y=player.m_20186_();
@@ -455,6 +537,10 @@ public final class Shared {
   return player.m_9236_().m_45547_(new ClipContext(eye,point,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player)).m_6662_()==HitResult.Type.MISS;
  }
  boolean appear(ServerPlayer p){
+  if(hunt.random.nextBoolean() && hiddenSpot(p)){
+   hunt.start(hunt.x,hunt.y,hunt.z);
+   return true;
+  }
   double y=p.m_20186_();
   for(int i=0;i<12;i++){
    double angle=Math.toRadians(p.m_146908_()+65+hunt.random.nextInt(230));

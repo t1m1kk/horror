@@ -107,16 +107,16 @@ Write-Host 'The Presence • запуск связи на ноутбуке' -For
 Write-Host "Папка: $here" -ForegroundColor DarkGray
 
 $bridge = $null
-foreach ($name in 'bridge8.py', 'bridge7.py', 'bridge6.py', 'bridge5.py') {
+foreach ($name in 'bridge9.py', 'bridge8.py', 'bridge7.py', 'bridge6.py', 'bridge5.py') {
     if (Test-Path -LiteralPath (Join-Path $here $name)) { $bridge = Join-Path $here $name; break }
 }
 if (-not $bridge) {
-    Write-Err 'Рядом со скриптом нет bridge8.py.'
+    Write-Err 'Рядом со скриптом нет bridge8.py (или bridge9.py).'
     Write-Warn2 'Распакуй архив Presence-8-Alienware.zip (bridge8.py, lines.json, lore.json) в эту папку — туда, где лежат pc.pem, alienware.pem и alienware.key.'
     exit 1
 }
 Write-Ok "Мост: $(Split-Path -Leaf $bridge)"
-if ((Split-Path -Leaf $bridge) -ne 'bridge8.py') {
+if ('bridge8.py','bridge9.py' -notcontains (Split-Path -Leaf $bridge)) {
     Write-Warn2 'Это не bridge8.py: мод ждёт протокол presence/8 chat, старый мост не ответит на реплики.'
 }
 
@@ -154,10 +154,27 @@ else {
 }
 Write-Ok "Python: $($python -join ' ')"
 
+# Мост bridge8 умеет только выбирать готовую реплику. bridge9 добавляет
+# presence/9 say — существо придумывает фразу само. Строим его один раз.
+if ((Split-Path -Leaf $bridge) -eq 'bridge8.py' -and (Test-Path -LiteralPath (Join-Path $here 'patch-bridge.py'))) {
+    Write-Step 'Достраиваю мост: он сможет придумывать фразы сам (presence/9 say)'
+    $patchArgs = @((Join-Path $here 'patch-bridge.py'))
+    if ($python.Count -gt 1) { $patchArgs = @($python[1]) + $patchArgs }
+    try {
+        & $python[0] @patchArgs | ForEach-Object { Write-Host "    $_" }
+    } catch {
+        Write-Warn2 'Не удалось достроить мост, остаёмся на bridge8.py'
+    }
+    if (Test-Path -LiteralPath (Join-Path $here 'bridge9.py')) {
+        $bridge = Join-Path $here 'bridge9.py'
+        Write-Ok "Мост: bridge9.py"
+    }
+}
+
 # --- уже запущенное ----------------------------------------------------------
 
-$already = Get-ProcessByCommand 'bridge8.py'
-if ($already) {
+$already = @(Get-ProcessByCommand 'bridge9.py') + @(Get-ProcessByCommand 'bridge8.py')
+if ($already.Count -gt 0) {
     Write-Warn2 "Мост уже запущен (PID $($already.ProcessId -join ', ')). Останавливаю старый."
     $already | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1

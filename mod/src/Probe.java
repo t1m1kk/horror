@@ -17,7 +17,7 @@ public final class Probe {
  }
  public static String request(String command){
   String result=exchange(command);
-  return result.startsWith("presence/6 ") || result.startsWith("presence/8 ")?result:"";
+  return result.startsWith("presence/6 ") || result.startsWith("presence/8 ") || result.startsWith("presence/9 ")?result:"";
  }
  static String exchange(String kind){
   Path folder=Path.of(System.getenv("LOCALAPPDATA"),"ThePresence","bridge4");
@@ -40,7 +40,12 @@ public final class Probe {
     s.connect(new InetSocketAddress("192.168.1.104",48731),3000);
     s.startHandshake();
     long t=System.nanoTime();
-    s.getOutputStream().write((kind==null?"presence/6 check\n":(kind.startsWith("story ")?"presence/8 chat "+kind.substring(6):"presence/6 "+kind)+"\n").getBytes(StandardCharsets.US_ASCII));
+    String line;
+    if(kind==null)line="presence/6 check";
+    else if(kind.startsWith("story "))line="presence/8 chat "+kind.substring(6);
+    else if(kind.startsWith("say "))line="presence/9 say "+kind.substring(4);
+    else line="presence/6 "+kind;
+    s.getOutputStream().write((line+"\n").getBytes(StandardCharsets.US_ASCII));
     String answer=new String(s.getInputStream().readNBytes(4096),StandardCharsets.US_ASCII).trim();
     long ms=(System.nanoTime()-t)/1000000;
     if(kind!=null)return answer;

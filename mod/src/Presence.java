@@ -389,7 +389,7 @@ public final class Presence {
   static final Map<String,Integer> habits=new HashMap<>();
   static String action="", previousTopic="", habit="";
   static int elapsed, quiet, window, nextScene, stationary, wounded, mining, last=-1, older=-1, turns;
-  static int reaction, idle;
+  static int reaction, idle, sayTimer=1400;
   static String trigger="", previousAction="";
   static double lastY;
   static double x,z;
@@ -657,6 +657,10 @@ public final class Presence {
       }
      }
     }
+    if(--sayTimer<=0){
+     sayTimer=1700+random.nextInt(2600);
+     if(!testing)modelSay(mc);
+    }
     if(elapsed%60==0)remember();
    }
    if(quiet==0 && !pending.isEmpty() && mc.f_91080_==null && busy.compareAndSet(false,true))ask(pending.remove(),mc);
@@ -758,6 +762,47 @@ public final class Presence {
    mem.setProperty("last",Integer.toString(id));
    mem.setProperty("spoken",Integer.toString(number("spoken",0)+1));
    remember();
+  }
+  /**
+   * Просит модель придумать фразу самой — не из готового списка.
+   * Работает только если на ноутбуке обновлён мост (bridge9.py) и есть связь;
+   * иначе молчит и остаются обычные пугалки.
+   */
+  static void modelSay(Minecraft mc){
+   if(!active(mc) || !Probe.configured() || busy.get() || !pending.isEmpty() || mc.f_91080_!=null)return;
+   if(won() || encounter>0)return;
+   var clock=java.time.LocalTime.now();
+   Map<String,Object> context=new HashMap<>();
+   context.put("nick",mc.f_91074_.m_36316_().getName());
+   context.put("action",action);
+   context.put("habit",habit);
+   context.put("visits",number("sessions",1));
+   context.put("phase",sharedSeals);
+   context.put("nearby",mc.f_91073_.m_6907_().size()>1);
+   context.put("clock",String.format("%d:%02d",clock.getHour(),clock.getMinute()));
+   context.put("depth",(int)Math.floor(mc.f_91074_.m_20186_()));
+   context.put("night",mc.f_91073_.m_46462_());
+   context.put("enemy",encounter>0);
+   if(recall.last()!=null)context.put("last",recall.last());
+   String data=new com.google.gson.Gson().toJson(context);
+   String encoded=Base64.getEncoder().encodeToString(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+   long seq=generation;
+   CompletableFuture.supplyAsync(()->Probe.request("say "+encoded)).whenComplete((reply,error)->mc.execute(()->{
+    if(seq!=generation || !active(mc))return;
+    String text=invented(error==null?reply:"");
+    if(text.isEmpty())return;
+    if(shared)Shared.channel.sendToServer(new Shared.Craft(text));
+    else say(new Shared.Say(mc.f_91074_.m_36316_().getName(),text,-1));
+   }));
+  }
+  static String invented(String reply){
+   if(reply==null || !reply.startsWith("presence/9 "))return "";
+   String text=reply.substring(11).replaceAll("[\\r\\n]+"," ").replaceAll("[\\p{Cntrl}§]"," ")
+    .replaceAll("[\"«»„“”]","").replaceAll("\\s+"," ").strip();
+   if(text.length()<3)return "";
+   if(text.length()>140)text=text.substring(0,140);
+   if(text.matches("(?iu).*(presence/|http|assistant|system|user:|```).*"))return "";
+   return text;
   }
   /** Сообщение в чат от чужого ника: обычная строка "<ник> текст". */
   static void say(Shared.Say msg){
