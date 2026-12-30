@@ -192,6 +192,22 @@ def java_bin(name: str) -> str:
     return found
 
 
+def compile_stubs(javac: str, classpath: list[Path]) -> Path:
+    """Компилирует заглушки (например, net.minecraftforge.api.distmarker.Dist)."""
+    out = CACHE / "stubs"
+    sources = sorted((ROOT / "tools" / "stubs").rglob("*.java"))
+    if not sources:
+        return out
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    separator = ";" if os.name == "nt" else ":"
+    subprocess.run([javac, "-nowarn", "-d", str(out),
+                    "-cp", separator.join(str(jar) for jar in classpath), *map(str, sources)], check=True)
+    log("stubs:", len(sources), "файлов")
+    return out
+
+
 def compile_sources(classpath: list[Path], out: Path) -> None:
     sources = sorted((MOD / "src").glob("*.java"))
     if not sources:
@@ -282,8 +298,9 @@ def main() -> None:
         raise SystemExit(f"В remapped jar нет классов: {missing}")
 
     classpath = [remapped, *libraries, *forge]
+    stubs = compile_stubs(javac, classpath)
     classes = Path(options.out) / "classes"
-    compile_sources(classpath, classes)
+    compile_sources([stubs, *classpath], classes)
 
     version = read_version(options.version)
     log("version", version)
