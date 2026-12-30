@@ -28,11 +28,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache/mod-build
-          key: mod-build-${{ runner.os }}-1.20.1-47.2.0-v1
+          key: mod-build-${{ runner.os }}-1.20.1-47.2.0-v2
 
       - name: Build jar
         run: |
           mkdir -p .ci
+          set -o pipefail
           python tools/build_mod.py 2>&1 | tee .ci/build.log
 
       - name: Checksums

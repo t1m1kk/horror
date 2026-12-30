@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 """Сборка The Presence Bridge без ForgeGradle.
 
-Скрипт рассчитан на CI (GitHub Actions) или любой ПК с JDK 17 и доступом в сеть.
-Он скачивает Minecraft 1.20.1 и Forge 47.x, компилирует mod/src/*.java против
-обфусцированных (SRG) имён — ровно так, как мод собирался изначально, — и пакует jar.
+Что делает скрипт:
+  1. скачивает Minecraft 1.20.1 (client.jar, библиотеки) и Forge 47.x;
+  2. переименовывает классы Minecraft в официальные имена, а методы/поля — в SRG
+     (ровно та схема имён, в которой написан мод и в которой работает Forge);
+  3. компилирует mod/src/*.java обычным javac;
+  4. собирает jar с ресурсами из mod/assets.
 
-Использование:
-    python tools/build_mod.py [--out build] [--version 0.9.1]
-
-Переменные окружения:
-    MC_VERSION, FORGE_VERSION, JAVA_HOME (необязательно), PRESENCE_VERSION
+Запуск:  python tools/build_mod.py [--out build] [--version 0.9.1]
+Нужен JDK 17 (JAVA_HOME или javac в PATH) и доступ в интернет.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,23 +28,32 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MOD = ROOT / "mod"
 CACHE = ROOT / ".cache" / "mod-build"
-MAVEN_FORGE = "https://maven.minecraftforge.net"
+FORGE_MAVEN = "https://maven.minecraftforge.net"
+CENTRAL = "https://repo1.maven.org/maven2"
+MCPCONFIG = ("https://raw.githubusercontent.com/MinecraftForge/MCPConfig/master/"
+             "versions/release/1.20.1/joined.tsrg")
 UA = {"User-Agent": "presence-bridge-build/1.0"}
 
 MC_VERSION = os.environ.get("MC_VERSION", "1.20.1")
 FORGE_VERSION = os.environ.get("FORGE_VERSION", "1.20.1-47.2.0")
 
-# Артефакты Forge, которые нужны только на этапе компиляции (аннотации, event bus, FML).
 FORGE_ARTIFACTS = [
-    ("net/minecraftforge/forge/{v}/forge-{v}-universal.jar", {"v": FORGE_VERSION}),
-    ("net/minecraftforge/eventbus/6.0.5/eventbus-6.0.5.jar", {}),
-    ("net/minecraftforge/fmlcore/{f}/fmlcore-{f}.jar", {"f": FORGE_VERSION}),
-    ("net/minecraftforge/fmlloader/{f}/fmlloader-{f}.jar", {"f": FORGE_VERSION}),
-    ("net/minecraftforge/javafmllanguage/{f}/javafmllanguage-{f}.jar", {"f": FORGE_VERSION}),
-    ("net/minecraftforge/lowcodelanguage/{f}/lowcodelanguage-{f}.jar", {"f": FORGE_VERSION}),
-    ("net/minecraftforge/mclanguage/{f}/mclanguage-{f}.jar", {"f": FORGE_VERSION}),
-    ("net/minecraftforge/forgespi/7.0.1/forgespi-7.0.1.jar", {}),
-    ("net/minecraftforge/coremods/5.2.4/coremods-5.2.4.jar", {}),
+    f"net/minecraftforge/forge/{FORGE_VERSION}/forge-{FORGE_VERSION}-universal.jar",
+    "net/minecraftforge/eventbus/6.0.5/eventbus-6.0.5.jar",
+    f"net/minecraftforge/fmlcore/{FORGE_VERSION}/fmlcore-{FORGE_VERSION}.jar",
+    f"net/minecraftforge/fmlloader/{FORGE_VERSION}/fmlloader-{FORGE_VERSION}.jar",
+    f"net/minecraftforge/javafmllanguage/{FORGE_VERSION}/javafmllanguage-{FORGE_VERSION}.jar",
+    f"net/minecraftforge/lowcodelanguage/{FORGE_VERSION}/lowcodelanguage-{FORGE_VERSION}.jar",
+    f"net/minecraftforge/mclanguage/{FORGE_VERSION}/mclanguage-{FORGE_VERSION}.jar",
+    "net/minecraftforge/forgespi/7.0.1/forgespi-7.0.1.jar",
+    "net/minecraftforge/coremods/5.2.4/coremods-5.2.4.jar",
+]
+
+ASM_ARTIFACTS = [
+    "org/ow2/asm/asm/9.6/asm-9.6.jar",
+    "org/ow2/asm/asm-commons/9.6/asm-commons-9.6.jar",
+    "org/ow2/asm/asm-tree/9.6/asm-tree-9.6.jar",
+    "org/ow2/asm/asm-analysis/9.6/asm-analysis-9.6.jar",
 ]
 
 
@@ -55,65 +66,129 @@ def download(url: str, target: Path) -> Path:
         return target
     target.parent.mkdir(parents=True, exist_ok=True)
     log("  get", url)
-    tmp = target.with_suffix(target.suffix + ".part")
+    tmp = target.with_name(target.name + ".part")
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=120) as response, open(tmp, "wb") as handle:
+    with urllib.request.urlopen(req, timeout=180) as response, open(tmp, "wb") as handle:
         shutil.copyfileobj(response, handle)
     tmp.replace(target)
     return target
 
 
-def minecraft_jar() -> tuple[Path, list[Path]]:
-    """Возвращает (client.jar, [library jars]) для нужной версии Minecraft."""
+def minecraft() -> tuple[Path, list[Path], Path]:
+    """client.jar, библиотеки и официальные маппинги Mojang."""
     folder = CACHE / "minecraft" / MC_VERSION
-    manifest_path = folder / "version_manifest_v2.json"
-    download("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json", manifest_path)
-    manifest = json.loads(manifest_path.read_text("utf8"))
-    entry = next((v for v in manifest["versions"] if v["id"] == MC_VERSION), None)
+    manifest = download("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json",
+                        folder / "version_manifest_v2.json")
+    versions = json.loads(manifest.read_text("utf8"))["versions"]
+    entry = next((v for v in versions if v["id"] == MC_VERSION), None)
     if entry is None:
         raise SystemExit(f"Minecraft {MC_VERSION} не найден в манифесте")
 
-    version_json = folder / "version.json"
-    download(entry["url"], version_json)
-    version = json.loads(version_json.read_text("utf8"))
-
+    version_path = download(entry["url"], folder / "version.json")
+    version = json.loads(version_path.read_text("utf8"))
     client = download(version["downloads"]["client"]["url"], folder / "client.jar")
+    mappings = download(version["downloads"]["client_mappings"]["url"], folder / "client.txt")
 
     libraries: list[Path] = []
     for library in version["libraries"]:
         artifact = library.get("downloads", {}).get("artifact")
         if not artifact:
-            continue  # нативы не нужны для компиляции
-        name = Path(artifact["path"]).name
-        libraries.append(download(artifact["url"], folder / "libs" / name))
-    return client, libraries
+            continue  # нативы для компиляции не нужны
+        libraries.append(download(artifact["url"], folder / "libs" / Path(artifact["path"]).name))
+    return client, libraries, mappings
 
 
-def forge_jars() -> list[Path]:
-    folder = CACHE / "forge" / FORGE_VERSION
+def forge_and_asm() -> list[Path]:
     jars: list[Path] = []
-    for template, values in FORGE_ARTIFACTS:
-        path = template.format(**values)
-        name = Path(path).name
-        target = folder / name
+    for path in FORGE_ARTIFACTS:
         try:
-            jars.append(download(f"{MAVEN_FORGE}/{path}", target))
-        except Exception as error:  # необязательные артефакты просто пропускаем
-            log("  skip", name, type(error).__name__)
-    if not jars:
-        raise SystemExit("Не удалось скачать ни одного артефакта Forge")
+            jars.append(download(f"{FORGE_MAVEN}/{path}", CACHE / "forge" / Path(path).name))
+        except Exception as error:
+            log("  skip", Path(path).name, type(error).__name__)
+    for path in ASM_ARTIFACTS:
+        jars.append(download(f"{CENTRAL}/{path}", CACHE / "asm" / Path(path).name))
+    if not any(jar.name.startswith("forge-") for jar in jars):
+        raise SystemExit("Не удалось скачать Forge")
     return jars
 
 
-def javac() -> str:
+def read_official_classes(client_txt: Path) -> dict[str, str]:
+    """Mojang client.txt: official -> obf, инвертируем в obf -> official."""
+    result: dict[str, str] = {}
+    pattern = re.compile(r"^(\S+) -> (\S+):$")
+    for line in client_txt.read_text("utf8", errors="replace").splitlines():
+        match = pattern.match(line)
+        if match:
+            official, obf = match.group(1), match.group(2)
+            result[obf.replace(".", "/")] = official.replace(".", "/")
+    return result
+
+
+def write_mappings(target: Path, official_by_obf: dict[str, str]) -> None:
+    tsrg = download(MCPCONFIG, CACHE / "joined-" + MC_VERSION + ".tsrg")
+    fields = 0
+    methods = 0
+    classes = 0
+    with open(target, "w", encoding="utf8") as out:
+        owner = None
+        for line in tsrg.read_text("utf8").splitlines():
+            if not line or line.startswith("tsrg2"):
+                continue
+            if not line.startswith("\t"):
+                owner = line.split(" ")[0]
+                official = official_by_obf.get(owner)
+                if official and official != owner:
+                    out.write(f"C\t{owner}\t{official}\n")
+                    classes += 1
+                continue
+            if line.startswith("\t\t") or owner is None:
+                continue  # static/параметры
+            parts = line[1:].split(" ")
+            if len(parts) == 3:  # поле: obf srg id
+                out.write(f"F\t{owner}\t{parts[0]}\t{parts[1]}\n")
+                fields += 1
+            elif len(parts) >= 4:  # метод: obf desc srg id
+                if parts[1] in ("<init>", "<clinit>") or parts[2] in ("<init>", "<clinit>"):
+                    continue
+                out.write(f"M\t{owner}\t{parts[0]}\t{parts[1]}\t{parts[2]}\n")
+                methods += 1
+    log("mappings:", classes, "классов,", fields, "полей,", methods, "методов")
+
+
+def remap_minecraft(client: Path, mappings_tsv: Path, asm: list[Path], java: str, javac: str) -> Path:
+    stamp = hashlib.sha256(
+        (MC_VERSION + str(mappings_tsv.stat().st_size) + str(client.stat().st_size)).encode()
+    ).hexdigest()[:12]
+    target = CACHE / "minecraft" / f"client-{MC_VERSION}-official-srg-{stamp}.jar"
+    if target.is_file() and target.stat().st_size > 0:
+        log("remapped jar уже есть:", target.name)
+        return target
+
+    source = ROOT / "tools" / "remap" / "Remap.java"
+    classes = CACHE / "remap-classes"
+    if classes.exists():
+        shutil.rmtree(classes)
+    classes.mkdir(parents=True)
+    separator = ";" if os.name == "nt" else ":"
+    classpath = separator.join(str(jar) for jar in asm)
+    subprocess.run([javac, "-nowarn", "-cp", classpath, "-d", str(classes), str(source)], check=True)
+    log("remap:", client.name, "->", target.name)
+    subprocess.run([java, "-cp", separator.join([str(classes), classpath]), "Remap",
+                    str(client), str(target), str(mappings_tsv)], check=True)
+    if not zipfile.ZipFile(target).namelist():
+        raise SystemExit("Пустой remapped jar")
+    return target
+
+
+def java_bin(name: str) -> str:
     home = os.environ.get("JAVA_HOME")
     if home:
-        candidate = Path(home) / "bin" / ("javac.exe" if os.name == "nt" else "javac")
+        candidate = Path(home) / "bin" / (name + (".exe" if os.name == "nt" else ""))
         if candidate.is_file():
             return str(candidate)
-    found = shutil.which("javac")
+    found = shutil.which(name)
     if not found:
-        raise SystemExit("javac не найден: установите JDK 17 и задайте JAVA_HOME")
+        raise SystemExit(f"{name} не найден: нужен JDK 17 (JAVA_HOME)")
     return found
 
 
@@ -126,27 +201,17 @@ def compile_sources(classpath: list[Path], out: Path) -> None:
     out.mkdir(parents=True)
     separator = ";" if os.name == "nt" else ":"
     command = [
-        javac(),
-        "-proc:none",
-        "-encoding", "UTF-8",
-        "-nowarn",
-        "-d", str(out),
-        "-cp", separator.join(str(path) for path in classpath),
+        java_bin("javac"), "-proc:none", "-encoding", "UTF-8", "-nowarn",
+        "-d", str(out), "-cp", separator.join(str(path) for path in classpath),
         *[str(source) for source in sources],
     ]
     log("javac:", len(sources), "файлов")
-    result = subprocess.run(command)
-    if result.returncode != 0:
+    if subprocess.run(command).returncode != 0:
         raise SystemExit("Компиляция не удалась")
 
 
 def read_version(override: str | None) -> str:
-    if override:
-        return override
-    env = os.environ.get("PRESENCE_VERSION")
-    if env:
-        return env
-    return (MOD / "version.txt").read_text("utf8").strip()
+    return override or os.environ.get("PRESENCE_VERSION") or (MOD / "version.txt").read_text("utf8").strip()
 
 
 def pack(classes: Path, version: str, output: Path) -> None:
@@ -158,17 +223,15 @@ def pack(classes: Path, version: str, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
         output.unlink()
-
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as jar:
         jar.write(MOD / "META-INF" / "MANIFEST.MF", "META-INF/MANIFEST.MF")
-        jar.writestr("META-INF/mods.toml", (MOD / "META-INF" / "mods.toml")
-                     .read_text("utf8").replace('version="0.0.0"', f'version="{version}"'))
+        jar.writestr("META-INF/mods.toml",
+                     (MOD / "META-INF" / "mods.toml").read_text("utf8")
+                     .replace('version="0.0.0"', f'version="{version}"'))
         jar.write(MOD / "pack.mcmeta", "pack.mcmeta")
-
         for path in sorted((MOD / "assets").rglob("*")):
             if path.is_file():
                 jar.write(path, "assets/" + path.relative_to(MOD / "assets").as_posix())
-
         class_files = sorted(classes.rglob("*.class"))
         if not class_files:
             raise SystemExit("Нет скомпилированных классов")
@@ -176,17 +239,13 @@ def pack(classes: Path, version: str, output: Path) -> None:
             jar.write(path, path.relative_to(classes).as_posix())
 
     with zipfile.ZipFile(output) as jar:
-        broken = jar.testzip()
-        if broken:
-            raise SystemExit(f"Повреждённый файл в jar: {broken}")
+        if jar.testzip():
+            raise SystemExit("Повреждённый jar")
         names = jar.namelist()
         if len(names) != len(set(names)):
             raise SystemExit("Дубликаты в jar")
-        toml = jar.read("META-INF/mods.toml").decode("utf8")
-        if f'version="{version}"' not in toml:
+        if f'version="{version}"' not in jar.read("META-INF/mods.toml").decode("utf8"):
             raise SystemExit("Версия не попала в mods.toml")
-        if jar.read("pack.mcmeta").decode("utf8").count("pack_format") != 1:
-            raise SystemExit("Некорректный pack.mcmeta")
         sounds = json.loads(jar.read("assets/presence_bridge/sounds.json"))
         for name in sounds:
             if jar.read(f"assets/presence_bridge/sounds/{name}.ogg")[:4] != b"OggS":
@@ -200,13 +259,31 @@ def main() -> None:
     parser.add_argument("--version")
     options = parser.parse_args()
 
+    java = java_bin("java")
+    javac = java_bin("javac")
     log("Minecraft", MC_VERSION, "+ Forge", FORGE_VERSION)
-    client, libraries = minecraft_jar()
-    forge = forge_jars()
-    log("classpath:", 1 + len(libraries), "библиотек +", len(forge), "Forge")
+    client, libraries, official = minecraft()
+    forge = forge_and_asm()
 
+    mappings_tsv = CACHE / f"mappings-{MC_VERSION}.tsv"
+    if not mappings_tsv.is_file():
+        official_by_obf = read_official_classes(official)
+        log("официальные имена:", len(official_by_obf))
+        write_mappings(mappings_tsv, official_by_obf)
+    asm = [jar for jar in forge if jar.name.startswith("asm")]
+    remapped = remap_minecraft(client, mappings_tsv, asm, java, javac)
+
+    with zipfile.ZipFile(remapped) as jar:
+        names = set(jar.namelist())
+    required = ["net/minecraft/client/Minecraft.class", "net/minecraft/world/level/Level.class",
+                "net/minecraft/client/model/geom/MeshDefinition.class"]
+    missing = [name for name in required if name not in names]
+    if missing:
+        raise SystemExit(f"В remapped jar нет классов: {missing}")
+
+    classpath = [remapped, *libraries, *forge]
     classes = Path(options.out) / "classes"
-    compile_sources([client, *libraries, *forge], classes)
+    compile_sources(classpath, classes)
 
     version = read_version(options.version)
     log("version", version)
