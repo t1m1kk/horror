@@ -103,7 +103,7 @@ final class Hunt {
    act=VANISH;
    return END;
   }
-  if(act==NO_ACT && (stateAge--<=0 || wantsPoint)){
+  if(act==NO_ACT && stateAge--<=0){
    pickState(distance);
    stateAge=30+random.nextInt(50);
    hop=0;
@@ -113,7 +113,10 @@ final class Hunt {
    if(wantsPoint){
     double tx=wx-x,tz=wz-z;
     double target=Math.hypot(tx,tz);
-    if(target<1.3)wantsPoint=false;
+    if(target<1.3){
+     wantsPoint=false;
+     stateAge=Math.min(stateAge,15+random.nextInt(25));
+    }
     else if(target>0.001){
      x+=tx/target*speed;
      z+=tz/target*speed;
