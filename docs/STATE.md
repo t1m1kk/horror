@@ -1,13 +1,13 @@
 # The Presence / Presence Bridge — состояние проекта
 
-Актуальная версия: **0.10.0** (Minecraft 1.20.1, Forge 47.x, Java 17).
+Актуальная версия: **0.13.0** (Minecraft 1.20.1, Forge 47.x, Java 17).
 История изменений — `docs/CHANGELOG.md`, установка — `README.md`.
 
 ## 1. Что где лежит
 
 | Путь | Что это |
 |---|---|
-| `mod/src/*.java` | исходники мода: 11 классов (Presence, Shared, Hunt, Figure, Dialogue, Speech, Memory, Microphone, Relay, Probe, Mind) |
+| `mod/src/*.java` | исходники мода: 12 классов (Presence, Shared, Hunt, Figure, Dialogue, Fear, Speech, Memory, Microphone, Relay, Probe, Mind) |
 | `mod/assets/` | голоса `a`/`b` (170 ogg), `sounds.json`, текстура `keeper.png` |
 | `mod/META-INF/`, `mod/pack.mcmeta`, `mod/version.txt` | метаданные jar |
 | `tools/build_mod.py` | сборка jar без ForgeGradle |
@@ -17,6 +17,7 @@
 | `tools/stubs/` | заглушки для компиляции (`Dist`, `OnlyIn`) |
 | `.github/workflows/build.yml` | CI: сборка, проверки, релиз, лог в ветке `ci-logs` |
 | `work/` | распакованный исходный архив (исходники 0.9.0, wav, переписка Codex), в git не входит |
+| `laptop/` | скрипты запуска связи на ноутбуке (start/stop-presence) |
 | `docs/` | этот файл и changelog |
 
 ## 2. Как это работает
