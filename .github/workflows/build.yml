@@ -46,12 +46,12 @@ jobs:
       - name: Package laptop scripts
         if: success()
         run: |
-          mkdir -p build/laptop
-          cp laptop/* build/laptop/
-          cd build
-          rm -f Presence-Laptop-Start.zip
-          zip -r Presence-Laptop-Start.zip laptop >/dev/null
-          ls -l Presence-Laptop-Start.zip
+          # файлы кладём в корень архива: распаковка прямо в папку с bridge8.py
+          rm -f build/Presence-Laptop-Start.zip
+          cd laptop
+          zip -r ../build/Presence-Laptop-Start.zip . >/dev/null
+          cd ..
+          unzip -l build/Presence-Laptop-Start.zip
 
       - name: Checksums
         if: success()
