@@ -40,7 +40,8 @@ jobs:
         if: success()
         run: |
           set -o pipefail
-          python tools/find_srg.py tools/probe.txt 2>&1 | tee -a .ci/build.log | tail -c 40000
+          python tools/find_srg.py tools/probe.txt > .ci/probe.log 2>&1 || true
+          tail -40 .ci/probe.log
 
       - name: Checksums
         if: success()
@@ -56,6 +57,7 @@ jobs:
         run: |
           mkdir -p /tmp/ci-logs/.ci
           cp .ci/build.log /tmp/ci-logs/.ci/build.log || true
+          cp .ci/probe.log /tmp/ci-logs/.ci/probe.log || true
           echo "${{ job.status }}" > /tmp/ci-logs/.ci/status.txt
           echo "${{ github.run_number }} ${{ github.sha }} ${{ github.ref_name }}" > /tmp/ci-logs/.ci/run.txt
           cd /tmp/ci-logs

@@ -1,9 +1,37 @@
-# Проверка SRG-имён для новых фич
-J net.minecraft.world.entity.item.ItemEntity
-J net.minecraft.world.item.ItemStack
+# SRG-имена для новых фич (M = метод, F = поле, J = javap класса)
+M net.minecraft.world.entity.Entity setDeltaMovement
+M net.minecraft.world.entity.Entity setPos
+M net.minecraft.world.entity.Entity setYRot
+M net.minecraft.world.entity.Entity setXRot
+M net.minecraft.world.entity.Entity setNoGravity
+M net.minecraft.world.level.Level addFreshEntity
+M net.minecraft.world.entity.item.ItemEntity setPickUpDelay
+M net.minecraft.world.entity.LivingEntity swing
+M net.minecraft.world.entity.player.Player drop
+F net.minecraft.world.item.Items COBBLESTONE
+F net.minecraft.world.item.Items BONE
+F net.minecraft.world.item.Items TORCH
+F net.minecraft.world.item.Items BREAD
+F net.minecraft.world.item.Items ROTTEN_FLESH
+F net.minecraft.world.item.Items STICK
+F net.minecraft.world.item.Items COAL
+F net.minecraft.world.item.Items GOLD_NUGGET
+F net.minecraft.world.item.Items IRON_NUGGET
+F net.minecraft.world.item.Items FLINT
+F net.minecraft.world.item.Items ARROW
+F net.minecraft.sounds.SoundEvents PLAYER_ATTACK_STRONG
+F net.minecraft.sounds.SoundEvents PLAYER_ATTACK_WEAK
+F net.minecraft.sounds.SoundEvents ITEM_PICKUP
+F net.minecraft.sounds.SoundEvents ITEM_BREAK
+F net.minecraft.sounds.SoundEvents ENDERMAN_SCREAM
+F net.minecraft.sounds.SoundEvents ARMOR_EQUIP_GENERIC
+F net.minecraft.sounds.SoundEvents TRIDENT_THROW
+F net.minecraft.sounds.SoundEvents ZOMBIE_AMBIENT
+F net.minecraft.sounds.SoundEvents WITHER_SKELETON_AMBIENT
+F net.minecraft.sounds.SoundEvents AMBIENT_CAVE
+F net.minecraft.sounds.SoundEvents WARDEN_HEARTBEAT
+F net.minecraft.sounds.SoundEvents GENERIC_EXPLODE
+F net.minecraft.sounds.SoundEvents PLAYER_HURT
+F net.minecraft.sounds.SoundEvents GHAST_SCREAM
 J net.minecraft.world.item.Items
 J net.minecraft.sounds.SoundEvents
-F net.minecraft.world.entity.Entity setDeltaMovement
-F net.minecraft.world.item.ItemStack setPickUpDelay
-M net.minecraft.world.level.Level addFreshEntity
-F net.minecraft.world.entity.item.ItemEntity LIFETIME
