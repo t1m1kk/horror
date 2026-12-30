@@ -38,54 +38,54 @@ final class Panel extends Screen {
   if(page==0){
    button(cx-60,this.f_96544_-30,120,20,"Сбросить сюжет",()->{
     Quests.reset();
-    Client.print("§8[Квест] §7сюжет сброшен");
+    Presence.Client.print("§8[Квест] §7сюжет сброшен");
     open(0);
    });
    return;
   }
   int left=cx-160,right=cx+4,top=64,step=24,w=156,h=20;
-  button(left,top,w,h,(Client.microphone!=null?"Микрофон: вкл":"Микрофон: выкл"),()->{
-   Client.mic(Client.microphone==null);
+  button(left,top,w,h,(Presence.Client.microphone!=null?"Микрофон: вкл":"Микрофон: выкл"),()->{
+   Presence.Client.mic(Presence.Client.microphone==null);
    open(1);
   });
   button(left,top+step,w,h,"Выбрать микрофон",()->{
-   Client.listInputs();
+   Presence.Client.listInputs();
    open(1);
   });
   button(left,top+step*2,w,h,"Режим: "+mode(),()->{
-   String next=switch(Client.mode()){
+   String next=switch(Presence.Client.mode()){
     case "mixed" -> "voice";
     case "voice" -> "chat";
     case "chat" -> "silent";
     default -> "mixed";
    };
-   Client.option("mode",next);
+   Presence.Client.option("mode",next);
    open(1);
   });
-  button(left,top+step*3,w,h,"Голос: "+Client.voice().toUpperCase(java.util.Locale.ROOT),()->{
-   Client.option("voice",Client.voice().equals("a")?"b":"a");
+  button(left,top+step*3,w,h,"Голос: "+Presence.Client.voice().toUpperCase(java.util.Locale.ROOT),()->{
+   Presence.Client.option("voice",Presence.Client.voice().equals("a")?"b":"a");
    open(1);
   });
-  button(right,top,w,h,(Client.remembering?"Память: вкл":"Память: выкл"),()->{
-   Client.memory(!Client.remembering);
+  button(right,top,w,h,(Presence.Client.remembering?"Память: вкл":"Память: выкл"),()->{
+   Presence.Client.memory(!Presence.Client.remembering);
    open(1);
   });
   button(right,top+step,w,h,"Стереть фразы",()->{
-   Client.clearMemory();
+   Presence.Client.clearMemory();
    open(1);
   });
-  button(right,top+step*2,w,h,(Client.testing?"Тест: вкл":"Тест: выкл"),()->{
-   Client.test(!Client.testing);
+  button(right,top+step*2,w,h,(Presence.Client.testing?"Тест: вкл":"Тест: выкл"),()->{
+   Presence.Client.test(!Presence.Client.testing);
    open(1);
   });
   button(right,top+step*3,w,h,"Проверить связь",()->{
-   Client.check();
+   Presence.Client.check();
    open(1);
   });
  }
 
  private static String mode(){
-  return switch(Client.mode()){
+  return switch(Presence.Client.mode()){
    case "voice" -> "голос";
    case "chat" -> "чат";
    case "silent" -> "тишина";
@@ -112,6 +112,6 @@ final class Panel extends Screen {
   }
   gui.m_280653_(font,Component.m_237113_("§fНастройки"),cx-160,52,0xFFFFFF);
   gui.m_280653_(font,Component.m_237113_("§8Речь и микрофон настраиваются здесь. Права на прослушивание не выдаются — микрофон включает только сам игрок."),cx-160,this.f_96544_-52,0xFFFFFF);
-  gui.m_280653_(font,Component.m_237113_("§8Вход: §7"+(Client.prefs.getProperty("input","по умолчанию"))),cx-160,this.f_96544_-38,0xFFFFFF);
+  gui.m_280653_(font,Component.m_237113_("§8Вход: §7"+(Presence.Client.prefs.getProperty("input","по умолчанию"))),cx-160,this.f_96544_-38,0xFFFFFF);
  }
 }

@@ -23,7 +23,7 @@ final class Quests {
  }
 
  static boolean done(String id){
-  return Client.mem!=null && "1".equals(Client.mem.getProperty("quest."+id));
+  return Presence.Client.mem!=null && "1".equals(Presence.Client.mem.getProperty("quest."+id));
  }
 
  static int completed(){
@@ -39,15 +39,15 @@ final class Quests {
 
  /** Отмечает этап выполненным и пишет об этом в чат. Без повторов. */
  static void mark(String id){
-  if(id==null || Client.mem==null || Client.world==null)return;
+  if(id==null || Presence.Client.mem==null || Presence.Client.world==null)return;
   if(done(id))return;
   Stage stage=byId(id);
   if(stage==null)return;
-  Client.mem.setProperty("quest."+id,"1");
-  Client.remember();
-  Client.print("§8[Квест] §f"+stage.title()+" §8— выполнено");
+  Presence.Client.mem.setProperty("quest."+id,"1");
+  Presence.Client.remember();
+  Presence.Client.print("§8[Квест] §f"+stage.title()+" §8— выполнено");
   String hint=next();
-  if(!hint.isEmpty())Client.print("§8[Квест] §7дальше: "+hint);
+  if(!hint.isEmpty())Presence.Client.print("§8[Квест] §7дальше: "+hint);
  }
 
  static void check(String action,double y,boolean night,boolean encounter,boolean won){
@@ -58,9 +58,9 @@ final class Quests {
  }
 
  static void reset(){
-  if(Client.mem==null)return;
-  for(Stage stage:stages)Client.mem.remove("quest."+stage.id());
-  Client.remember();
+  if(Presence.Client.mem==null)return;
+  for(Stage stage:stages)Presence.Client.mem.remove("quest."+stage.id());
+  Presence.Client.remember();
  }
 
  static String title(String id){
