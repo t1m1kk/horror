@@ -42,3 +42,22 @@ M net.minecraft.world.level.Level setBlock
 M net.minecraft.world.entity.LivingEntity addEffect
 M net.minecraft.server.level.ServerLevel setWeatherParameters
 M net.minecraft.network.chat.Component getString
+# GUI: экран, кнопки, текст, клавиши
+M net.minecraft.client.gui.screens.Screen init
+M net.minecraft.client.gui.screens.Screen render
+M net.minecraft.client.gui.screens.Screen addRenderableWidget
+M net.minecraft.client.gui.screens.Screen onClose
+M net.minecraft.client.gui.screens.Screen keyPressed
+M net.minecraft.client.gui.screens.Screen renderBackground
+M net.minecraft.client.gui.GuiGraphics drawString
+M net.minecraft.client.gui.GuiGraphics drawCenteredString
+M net.minecraft.client.gui.GuiGraphics fill
+M net.minecraft.client.gui.components.Button builder
+M net.minecraft.client.gui.components.Button onPress
+F net.minecraft.client.Minecraft font
+M net.minecraft.client.Minecraft setScreen
+M net.minecraft.client.KeyMapping consumeClick
+M net.minecraft.client.KeyMapping isDown
+M net.minecraft.client.gui.components.Button$Builder bounds
+M net.minecraft.client.gui.components.Button$Builder build
+M net.minecraft.client.gui.components.Button$Builder width
