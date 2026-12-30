@@ -147,7 +147,29 @@ public final class Presence {
    }
    Figure.tick();
   }
+  static final net.minecraft.client.KeyMapping menuKey=new net.minecraft.client.KeyMapping(
+   "presence.menu",com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM,
+   org.lwjgl.glfw.GLFW.GLFW_KEY_CAPS_LOCK,"key.categories.presence");
+
+  @SubscribeEvent public static void keybinds(RegisterKeyMappingsEvent e){e.register(menuKey);}
+
+  @SubscribeEvent public static void menuTick(TickEvent.ClientTickEvent e){
+   if(e.phase!=TickEvent.Phase.END)return;
+   Minecraft mc=Minecraft.m_91087_();
+   if(mc==null || mc.f_91074_==null)return;
+   while(menuKey.m_90859_())Panel.open();
+  }
+  static int check(){
+   Minecraft mc=Minecraft.m_91087_();
+   if(!busy.compareAndSet(false,true)){print("[Presence] Подождите завершения запроса.");return 0;}
+   print("[Presence] Проверяю связь с ноутбуком…");
+   CompletableFuture.supplyAsync(Probe::run).whenComplete((msg,err)->mc.execute(()->{
+    busy.set(false);print("[Presence] "+(err==null?msg:"Ошибка проверки."));
+   }));
+   return 1;
+  }
   static void commands(LiteralArgumentBuilder<CommandSourceStack> root){
+   root.then(lit("menu").executes(c->{Panel.open();return 1;}));
    var debug=lit("debug");
    for(String op:List.of("spawn","approach","copy","restore","clear","line","fear"))
     debug.then(lit(op).executes(c->preview(op)));
@@ -176,13 +198,7 @@ public final class Presence {
     samples.then(lit(v).executes(c->{speak(5,v);return 1;}));
    }
    e.getDispatcher().register(root.then(modes).then(voices).then(samples));
-   e.getDispatcher().register(lit("presencecheck").executes(c->{
-    if(!busy.compareAndSet(false,true)){print("[Presence] Подождите завершения запроса.");return 0;}
-    print("[Presence] Проверяю связь с ноутбуком…");
-    CompletableFuture.supplyAsync(Probe::run).whenComplete((msg,err)->{
-     busy.set(false);Minecraft.m_91087_().execute(()->print("[Presence] "+(err==null?msg:"Ошибка проверки.")));
-    });return 1;
-   }));
+   e.getDispatcher().register(lit("presencecheck").executes(c->check()));
   }
   static int number(String key,int fallback){
    try{return Integer.parseInt(mem.getProperty(key));}catch(Exception e){return fallback;}
@@ -213,12 +229,12 @@ public final class Presence {
    if(msg.event()==Hunt.WON){
     Figure.clear();
     encounter=0;
-    if(won()){resetConversation();stopMic();}
+    if(won()){resetConversation();stopMic();Quests.mark("seals");}
     show(switch(sharedSeals){case 1 -> 99;case 2 -> 128;default -> 130;});
     return;
    }
    if(msg.event()==Hunt.END){
-    if(msg.action()==Hunt.VANISH)vanishFx(mc);
+    if(msg.action()==Hunt.VANISH){vanishFx(mc);Quests.mark("gaze");}
     encounter=0;
     Figure.clear();
     return;
@@ -232,6 +248,7 @@ public final class Presence {
     return;
    }
    if(msg.event()==Hunt.APPEAR){
+    Quests.mark("see");
     if(msg.mask()==null)sound(mc,net.minecraft.sounds.SoundEvents.f_12627_,.55f,.52f);
     if(remembering && !mode().equals("chat") && random.nextInt(3)!=0){
      Memory.Clip clip=clipFor(msg.mask());
@@ -299,6 +316,7 @@ public final class Presence {
   }
   static void playback(Memory.Clip clip){
    if(!remembering || clip==null || mode().equals("silent"))return;
+   Quests.mark("voice");
    var mc=Minecraft.m_91087_();
    if(mode().equals("chat"))print("§8… §7"+clip.text());
    if(!mode().equals("chat")){
@@ -582,6 +600,7 @@ public final class Presence {
    else action="";
    if(wounded>0)wounded--;
    if(mining>0)mining--;
+   Quests.check(action,p.m_20186_(),mc.f_91073_.m_46462_(),encounter>0,won());
    if(!action.isEmpty()){
     int count=habits.merge(action,1,Integer::sum);
     mem.setProperty("habit."+action,Integer.toString(count));
@@ -810,6 +829,7 @@ public final class Presence {
    if(!active(mc) || mode().equals("silent"))return;
    String nick=msg.nick()==null || msg.nick().isBlank()?"?":msg.nick();
    print("§f<"+nick+"> §r"+msg.text());
+   Quests.mark("strangers");
    if(msg.line()>=0 && !mode().equals("chat") && volume(mc)>0)speak(msg.line(),voice());
   }
   static void show(int id){
