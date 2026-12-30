@@ -50,3 +50,6 @@ J net.minecraft.client.gui.screens.Screen
 J net.minecraft.client.gui.GuiGraphics
 J net.minecraft.client.gui.components.Button$Builder
 J net.minecraft.client.KeyMapping
+F net.minecraft.client.gui.screens.Screen width
+F net.minecraft.client.gui.screens.Screen height
+J net.minecraft.client.gui.screens.Screen
