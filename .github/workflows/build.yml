@@ -43,11 +43,21 @@ jobs:
           python tools/find_srg.py tools/probe.txt > .ci/probe.log 2>&1 || true
           tail -40 .ci/probe.log
 
+      - name: Package laptop scripts
+        if: success()
+        run: |
+          mkdir -p build/laptop
+          cp laptop/* build/laptop/
+          cd build
+          rm -f Presence-Laptop-Start.zip
+          zip -r Presence-Laptop-Start.zip laptop >/dev/null
+          ls -l Presence-Laptop-Start.zip
+
       - name: Checksums
         if: success()
         run: |
           cd build
-          sha256sum *.jar > SHA256SUMS.txt
+          sha256sum *.jar Presence-Laptop-Start.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       # Лог сборки публикуется в ветку ci-logs: из песочницы агента иначе не прочитать
@@ -75,9 +85,9 @@ jobs:
           version=$(cat mod/version.txt)
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" build/*.jar build/SHA256SUMS.txt --clobber
+            gh release upload "$tag" build/*.jar build/Presence-Laptop-Start.zip build/SHA256SUMS.txt --clobber
           else
-            gh release create "$tag" build/*.jar build/SHA256SUMS.txt \
+            gh release create "$tag" build/*.jar build/Presence-Laptop-Start.zip build/SHA256SUMS.txt \
               --title "The Presence $version" \
               --notes "Автоматическая сборка: Minecraft 1.20.1, Forge 47.x, Java 17." \
               --target "${{ github.sha }}"
@@ -89,5 +99,6 @@ jobs:
           name: presence-bridge-${{ github.run_number }}
           path: |
             build/*.jar
+            build/Presence-Laptop-Start.zip
             build/SHA256SUMS.txt
           if-no-files-found: error
