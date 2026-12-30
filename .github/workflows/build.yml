@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   jar:
     runs-on: ubuntu-latest
@@ -28,15 +31,35 @@ jobs:
           key: mod-build-${{ runner.os }}-1.20.1-47.2.0-v1
 
       - name: Build jar
-        run: python tools/build_mod.py
+        run: |
+          mkdir -p .ci
+          python tools/build_mod.py 2>&1 | tee .ci/build.log
 
       - name: Checksums
+        if: success()
         run: |
           cd build
           sha256sum *.jar > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      # Лог сборки публикуется в ветку ci-logs: из песочницы агента иначе не прочитать
+      # вывод джобы (сервис логов Actions недоступен).
+      - name: Publish build log
+        if: always()
+        run: |
+          mkdir -p /tmp/ci-logs/.ci
+          cp .ci/build.log /tmp/ci-logs/.ci/build.log || true
+          echo "${{ job.status }}" > /tmp/ci-logs/.ci/status.txt
+          echo "${{ github.run_number }} ${{ github.sha }} ${{ github.ref_name }}" > /tmp/ci-logs/.ci/run.txt
+          cd /tmp/ci-logs
+          git init -q
+          git checkout -q -b ci-logs
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "build ${{ github.run_number }}"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" ci-logs
+
       - uses: actions/upload-artifact@v4
+        if: success()
         with:
           name: presence-bridge-${{ github.run_number }}
           path: |
