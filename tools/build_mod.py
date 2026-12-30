@@ -276,7 +276,7 @@ def main() -> None:
     with zipfile.ZipFile(remapped) as jar:
         names = set(jar.namelist())
     required = ["net/minecraft/client/Minecraft.class", "net/minecraft/world/level/Level.class",
-                "net/minecraft/client/model/geom/MeshDefinition.class"]
+                "net/minecraft/client/model/geom/builders/MeshDefinition.class"]
     missing = [name for name in required if name not in names]
     if missing:
         raise SystemExit(f"В remapped jar нет классов: {missing}")
