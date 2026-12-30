@@ -100,20 +100,35 @@ public final class Presence {
   }
   static void updatePreview(){
    var mc=Minecraft.m_91087_();
-   if(!canTest()||++previewAge>1200){clearPreview();return;}
+   if(!canTest()||++previewAge>2400){clearPreview();return;}
    var p=mc.f_91074_;
    double dx=p.m_20185_()-px,dz=p.m_20189_()-pz;
    double distance=Math.hypot(dx,dz);
-   if(distance>24 || Math.abs(p.m_20186_()-py)>5){clearPreview();return;}
-   if(approach && distance>1.8){
-    double speed=Math.min(.09,distance-1.8);
-    px+=dx/distance*speed;
-    pz+=dz/distance*speed;
+   if(distance>26 || Math.abs(p.m_20186_()-py)>6){clearPreview();return;}
+   boolean watching=false;
+   var eye=p.m_146892_();
+   var offset=new net.minecraft.world.phys.Vec3(px,py+1.6,pz).m_82546_(eye);
+   if(offset.m_82526_(offset)>0.1 && p.m_20154_().m_82526_(offset.m_82541_())>.975){
+    var hit=mc.f_91073_.m_45547_(new net.minecraft.world.level.ClipContext(eye,new net.minecraft.world.phys.Vec3(px,py+1.6,pz),
+     net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,p));
+    watching=hit.m_6662_()==net.minecraft.world.phys.HitResult.Type.MISS;
+   }
+   if(!watching && previewAge%35==1){
+    double angle=Math.toRadians(p.m_146908_()+70+random.nextInt(220));
+    double radius=6+random.nextDouble()*7;
+    double tx=p.m_20185_()-Math.sin(angle)*radius;
+    double tz=p.m_20189_()+Math.cos(angle)*radius;
+    if(Math.hypot(tx-px,tz-pz)>2.5){px=tx;py=p.m_20186_();pz=tz;}
+   }
+   if(!watching && distance>4.2 && distance<14){
+    px+=dx/distance*.05;
+    pz+=dz/distance*.05;
     py+=Math.max(-.1,Math.min(.1,p.m_20186_()-py));
    }
    if(previewAge%4==1){
     float angle=(float)Math.toDegrees(Math.atan2(-dx,dz));
-    Figure.update(new Shared.Scene(Hunt.MOVE,0,px,py,pz,angle,disguise?p.m_20148_():null,Hunt.NO_POSE,Hunt.NO_ACT));
+    byte pose=watching?Hunt.STARE:Hunt.NO_POSE;
+    Figure.update(new Shared.Scene(Hunt.MOVE,0,px,py,pz,angle,disguise?p.m_20148_():null,pose,Hunt.NO_ACT));
    }
    Figure.tick();
   }
@@ -728,6 +743,14 @@ public final class Presence {
    mem.setProperty("last",Integer.toString(id));
    mem.setProperty("spoken",Integer.toString(number("spoken",0)+1));
    remember();
+  }
+  /** Сообщение в чат от чужого ника: обычная строка "<ник> текст". */
+  static void say(Shared.Say msg){
+   Minecraft mc=Minecraft.m_91087_();
+   if(!active(mc) || mode().equals("silent"))return;
+   String nick=msg.nick()==null || msg.nick().isBlank()?"?":msg.nick();
+   print("§f<"+nick+"> §r"+msg.text());
+   if(msg.line()>=0 && !mode().equals("chat") && volume(mc)>0)speak(msg.line(),voice());
   }
   static void show(int id){
    String line=Dialogue.line(id);

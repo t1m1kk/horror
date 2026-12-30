@@ -19,14 +19,36 @@ import net.minecraftforge.network.simple.SimpleChannel;
 @Mod.EventBusSubscriber(modid="presence_bridge")
 public final class Shared {
  static final SimpleChannel channel=NetworkRegistry.newSimpleChannel(
-  new ResourceLocation("presence_bridge","scene"),()->"10",
+  new ResourceLocation("presence_bridge","scene"),()->"11",
   Shared::compatible,Shared::compatible);
  static boolean compatible(String version){
-  return NetworkRegistry.acceptMissingOr("10"::equals).test(version);
+  return NetworkRegistry.acceptMissingOr("11"::equals).test(version);
  }
  record Status(boolean playing,boolean host,boolean guest){}
  record Echo(int line){}
  record Spoken(int line){}
+ /** Сообщение в чат от чужого ника: выглядит как обычная строка "<ник> текст". */
+ record Say(String nick,String text,int line){
+  static void str(FriendlyByteBuf buf,String value){
+   byte[] bytes=value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+   buf.writeShort(bytes.length);
+   buf.writeBytes(bytes);
+  }
+  static String str(FriendlyByteBuf buf){
+   byte[] bytes=new byte[buf.readUnsignedShort()];
+   buf.readBytes(bytes);
+   return new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
+  }
+  static void encode(Say message,FriendlyByteBuf buf){
+   str(buf,message.nick);
+   str(buf,message.text);
+   buf.writeShort(message.line);
+  }
+  static Say decode(FriendlyByteBuf buf){
+   String nick=str(buf),text=str(buf);
+   return new Say(nick,text,buf.readShort());
+  }
+ }
  record Scene(int event,int seals,double x,double y,double z,float yaw,UUID mask,byte pose,byte action){
   static void encode(Scene message,FriendlyByteBuf buf){
    buf.writeByte(message.event);
@@ -74,6 +96,9 @@ public final class Shared {
   channel.messageBuilder(Scene.class,0,NetworkDirection.PLAY_TO_CLIENT)
    .encoder(Scene::encode).decoder(Scene::decode)
    .consumerMainThread((msg,context)->Presence.Client.scene(msg)).add();
+  channel.messageBuilder(Say.class,4,NetworkDirection.PLAY_TO_CLIENT)
+   .encoder(Say::encode).decoder(Say::decode)
+   .consumerMainThread((msg,context)->Presence.Client.say(msg)).add();
  }
  static final Map<MinecraftServer,Shared> games=new IdentityHashMap<>();
  record Participation(int tick,boolean playing,boolean host,boolean guest){}
@@ -127,6 +152,14 @@ public final class Shared {
  float yaw;
  int ticks;
  int lastEcho=-100;
+ final Map<ServerPlayer,Watch> watch=new IdentityHashMap<>();
+ final Deque<String> said=new ArrayDeque<>();
+ int fearDelay=200;
+ static final class Watch{
+  int visits,deaths,ticks,still;
+  boolean dead;
+  double lastX,lastY,lastZ;
+ }
  void echo(ServerPlayer sender,int id){
   if(!playing(sender) || hunt.seals>=3 || ticks-lastEcho<60 || !Dialogue.valid(id))return;
   lastEcho=ticks;
@@ -201,13 +234,30 @@ public final class Shared {
   if(explosive!=null && (!playing(target) || explosive.m_213877_()))cancelCharge();
   List<ServerPlayer> active=new ArrayList<>();
   status.keySet().retainAll(players);
+  watch.keySet().retainAll(players);
   relay.expire();
   for(ServerPlayer p:players){
+   Watch w=watch.computeIfAbsent(p,k->new Watch());
+   if(w.ticks==0){
+    w.visits++;
+    w.lastX=p.m_20185_();
+    w.lastZ=p.m_20189_();
+   }
+   w.ticks++;
+   if(Math.hypot(p.m_20185_()-w.lastX,p.m_20189_()-w.lastZ)<.03)w.still++;
+   else w.still=0;
+   w.lastX=p.m_20185_();
+   w.lastY=p.m_20186_();
+   w.lastZ=p.m_20189_();
+   if(p.m_21223_()<=0){
+    if(!w.dead){w.deaths++;w.dead=true;}
+   } else w.dead=false;
    Participation entry=status.get(p);
    if(entry==null || ticks-entry.tick>100)continue;
    if(ticks==entry.tick+1)send(p,new Scene(Hunt.WAIT,hunt.seals,0,0,0,0,null,Hunt.NO_POSE,Hunt.NO_ACT));
    if(entry.playing && eligible(p))active.add(p);
   }
+  if(!active.isEmpty())fear(active);
   if(hunt.age==0){
    if(explosive!=null)return;
    if(!active.isEmpty() && hunt.ready()){
@@ -275,6 +325,51 @@ public final class Shared {
   }
   if(result==Hunt.WON || result==Hunt.BURST || result==Hunt.END)save();
   if(result!=Hunt.WAIT)broadcast(active,result);
+ }
+ /**
+  * Страх в чате: сообщение приходит всем игрокам измерения и выглядит
+  * как обычная строка чата от чужого (или своего) ника.
+  */
+ void fear(List<ServerPlayer> active){
+  if(--fearDelay>0)return;
+  ServerPlayer target=active.get(hunt.random.nextInt(active.size()));
+  Watch stat=watch.get(target);
+  if(stat==null)return;
+  fearDelay=160+hunt.random.nextInt(300);
+  List<ServerPlayer> same=new ArrayList<>();
+  List<String> nicks=new ArrayList<>();
+  for(ServerPlayer p:active){
+   if(p.m_9236_()!=target.m_9236_())continue;
+   same.add(p);
+   nicks.add(p.m_36316_().getName());
+  }
+  if(same.isEmpty())return;
+  String own=target.m_36316_().getName();
+  String other=null;
+  for(String n:nicks)if(!n.equals(own)){other=n;break;}
+  boolean night=target.m_9236_().m_46462_();
+  java.time.LocalTime clock=java.time.LocalTime.now();
+  Fear.Fact fact=new Fear.Fact(own,other,stat.visits,stat.deaths,Math.max(1,stat.ticks/1200),
+   clock.getHour(),clock.getMinute(),(int)Math.ceil(target.m_21223_()),(int)Math.floor(target.m_20186_()),
+   night,nicks.size());
+  String text=null;
+  int line=-1;
+  if(hunt.random.nextInt(100)<45){
+   String topic=night?"night":fact.depth()<40?"deep":fact.hp()<=10?"hurt":"call";
+   List<Integer> ids=Dialogue.bank.get(topic);
+   if(ids!=null && !ids.isEmpty()){
+    line=ids.get(hunt.random.nextInt(ids.size()));
+    text=Dialogue.line(line);
+   }
+  }
+  if(text==null){
+   for(int i=0;i<4 && (text==null || said.contains(text));i++)text=Fear.text(fact,hunt.random);
+   if(text==null || said.contains(text))return;
+  }
+  said.addLast(text);
+  while(said.size()>10)said.removeFirst();
+  Say message=new Say(Fear.nick(fact,hunt.random),text,line);
+  for(ServerPlayer p:same)send(p,message);
  }
  boolean pickPoint(ServerPlayer player){
   var level=player.m_284548_();
