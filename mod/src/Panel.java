@@ -93,6 +93,9 @@ final class Panel extends Screen {
   };
  }
 
+ /** Мир не встаёт на паузу: в меню нельзя спрятаться от того, что идёт снаружи. */
+ @Override public boolean m_7043_(){return false;}
+
  @Override public void m_88315_(GuiGraphics gui,int mouseX,int mouseY,float partial){
   super.m_88315_(gui,mouseX,mouseY,partial);
   var font=Minecraft.m_91087_().f_91062_;
